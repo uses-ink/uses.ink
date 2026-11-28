@@ -1,3 +1,5 @@
+[how it reads](#then-it-tells-you-what-it-figured-out) [sources](#it-reads-what-you-already-use) [self-host](#and-it-stays-yours)
+
 # your notes are already a blog!
 
 Point uses.ink at a repo or a vault and you get a blog at your own address. Your files stay right where they are.
@@ -14,12 +16,12 @@ Point uses.ink at a repo or a vault and you get a blog at your own address. Your
 
 ## then it tells you what it figured out!
 
-uses.ink reads your files the way you left them and writes every guess down next to its reason. Nothing hides behind a setting. `ink explain` prints the list.
+uses.ink reads your files the way you left them and writes every guess down next to its reason. Nothing hides behind a setting.
 
 - *home page! the only file at the top*
   ![A yellow file with a house on it.](found-home.svg)
   `README.md`
-- *a post, dated from git*
+- *a post, dated 2 March from git*
   ![A blue file with lines of text.](found-post.svg)
   `shelves.md`
 - *titled from its first heading*
@@ -32,7 +34,7 @@ uses.ink reads your files the way you left them and writes every guess down next
   ![A cog crossed out in red.](found-config.svg)
   `.obsidian/`
 
-> disagree with a guess? pin it in your repo, or let `ink pin` write it:
+> disagree with a guess? pin it in your repo:
 >
 > ```toml
 > # ink.toml
@@ -105,4 +107,4 @@ uses.ink is pre-release and the hosted service is not open yet. The button opens
 
 open source. your notes not included.
 
-[github](https://github.com/uses-ink) [roadmap](https://github.com/uses-ink/uses.ink/blob/main/docs/roadmap.md) [self-host](https://github.com/uses-ink/uses.ink/blob/main/docs/selfhost.md)
+[github](https://github.com/uses-ink) [docs](https://github.com/uses-ink/uses.ink/tree/main/docs) [self-host](https://github.com/uses-ink/uses.ink/blob/main/docs/selfhost.md) [roadmap](https://github.com/uses-ink/uses.ink/blob/main/docs/roadmap.md)
