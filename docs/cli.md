@@ -977,6 +977,27 @@ bucket 2) are flags and the host's own config, not `ink.toml`.
 | `progress` | `--no-progress` | `INK_NO_PROGRESS` | `live`, `plain` |
 | `width` | | `INK_WIDTH` | a number, `0` for no limit |
 
+### Choosing a theme
+
+The site's theme is a key of `ink.toml`, not of the terminal (decisions 0142 and 0360). `ink build`,
+`ink serve` and `ink build --check` read it; the `[theme]` table has `use`, and every other key is a token
+that theme declares:
+
+```toml
+[theme]
+use = "ink:theme-doodle"
+navigation = "docs"
+```
+
+| `use` | Theme |
+|---|---|
+| `ink:theme-quiet` (default when `[theme]` or `use` is left out) | Plain semantic HTML, two small sheets, no script and no drawn mark |
+| `ink:theme-doodle` | The uses.ink look: the quiet page with pencil lines, painted patches and the hand faces; adds the `layout` token (`page` or `panels`) |
+
+A name `ink` does not carry is `theme.plugin.unknown` at the line that wrote it, listing the themes it does
+carry. A token the chosen theme does not declare is `theme.token.unknown`, and the diagnostic names the theme.
+`docs/site.md` ("Choosing a theme") has what each serves.
+
 ### Colour decision
 
 Decided per stream, so `ink build | less` keeps colour on stderr. First match wins:
