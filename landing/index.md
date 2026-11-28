@@ -31,7 +31,7 @@ uses.ink reads your files the way you left them and writes every guess down next
   ![A pink folder with closed eyes and a sleepy z.](found-drafts.svg)
   `drafts/`
 - *app settings, skipped*
-  ![A cog crossed out in red.](found-config.svg)
+  ![A sheet with two sliders, crossed out in red.](found-config.svg)
   `.obsidian/`
 
 > disagree with a guess? pin it in your repo:
