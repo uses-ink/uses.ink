@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request makes the run of the one before it stale: cancel it. A push to
+# main is never cancelled, so every commit on main keeps its cache-saving run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   # No incremental state and no debug info: a CI build is compiled once, so both only cost time
