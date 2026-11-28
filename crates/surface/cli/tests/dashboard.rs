@@ -306,7 +306,7 @@ fn the_approval_page_shows_the_ask_and_approves_it_or_turns_it_down() {
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("enrolled"), "{said}");
 
-    let second = laptop.start(&["login", "--label", "tablet", "--poll", "1", "--wait", "30"]);
+    let second = server.machine("tablet").start(&["login", "--label", "tablet", "--poll", "1", "--wait", "30"]);
     let asked = second.until("/approve/");
     let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
     let denied = owner.send(("POST", &format!("/approve/{code}/deny")), "");
