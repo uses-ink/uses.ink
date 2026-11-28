@@ -6372,6 +6372,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "uses-ink-authority-dns-doh"
+version = "0.0.0"
+dependencies = [
+ "pollster",
+ "serde",
+ "serde_json",
+ "uses-ink-authority-dns",
+ "uses-ink-control",
+]
+
+[[package]]
 name = "uses-ink-authority-email"
 version = "0.0.0"
 dependencies = [
@@ -6867,6 +6878,7 @@ dependencies = [
  "jiff 1.0.3",
  "serde",
  "serde_json",
+ "uses-ink-authority-dns-doh",
  "uses-ink-blob",
  "uses-ink-blob-r2",
  "uses-ink-build",
@@ -6981,6 +6993,8 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "uses-ink-authority-dns",
+ "uses-ink-authority-dns-doh",
  "uses-ink-authority-forge",
  "uses-ink-blob",
  "uses-ink-blob-dir",

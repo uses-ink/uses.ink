@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::error::Error;
 use std::fmt;
 
+use authority_dns::Resolver;
 use authority_forge::Limits as Forges;
 use clock::{Clock, Draw};
 use control::{AccountKind, Control, Id, NewAccount, Origin, Ports, Refusal};
@@ -85,18 +86,23 @@ pub struct Hosting {
     lookup: Lookup,
     entering: Entering,
     keying: Keying,
+    resolver: String,
 }
 
 impl Hosting {
     /// The account an operator's key signs in as: one fixed id, since a Worker has one operator.
     const OWNER: [u8; 16] = *b"ink-host-owner\0\0";
 
+    /// The DNS-over-HTTPS server that reads the proof records of custom domains when `RESOLVER_URL`
+    /// names none (decision 0275).
+    pub const RESOLVER: &'static str = "https://cloudflare-dns.com/dns-query";
+
     /// The variables, by name: `ORIGIN` (where sites are served, such as `https://uses.ink`),
     /// `API_HOST` (the host that answers the API, with its port when it has one), `AUDIENCE`
     /// (what signatures are made for, `API_HOST` when it is not set), `OPERATOR_KEYS` (the text of
     /// the operator's keys file), and the limits `API_BODY`, `UPLOAD_BYTES`, `UPLOAD_FILES`,
     /// `UPLOAD_FILE`, `UPLOAD_TREE`, `UPLOAD_PART` and `EXPORT_BYTES`, and `AUTH_SKEW` (the seconds a signature may be off by),
-    /// and the variables of the door and its mail, which `Entering` lists, and of keys, which `Keying` lists.
+    /// and the variables of the door and its mail, which `Entering` lists, and of keys, which `Keying` lists, and `RESOLVER_URL` (the DNS-over-HTTPS server that reads proof records).
     pub fn read(vars: &impl Vars) -> Result<Self, Unready> {
         let reading = Reading(vars);
         let site = reading.text("ORIGIN")?;
@@ -111,7 +117,8 @@ impl Hosting {
         let lookup = Self::lookup_of(&reading)?;
         let entering = Entering::read(&reading, &site, &api)?;
         let keying = Keying::read(&reading)?;
-        Ok(Self { origin, api, audience, operators, limits, window, lookup, entering, keying })
+        let resolver = reading.optional("RESOLVER_URL").unwrap_or_else(|| Self::RESOLVER.to_owned());
+        Ok(Self { origin, api, audience, operators, limits, window, lookup, entering, keying, resolver })
     }
 
     /// The lookup of the serve path: `LOOKUP_TTL` seconds a live deploy is remembered (ten when it
@@ -176,6 +183,11 @@ impl Hosting {
         self.limits
     }
 
+    /// The URL of the DNS-over-HTTPS server that reads proof records.
+    pub fn resolver(&self) -> &str {
+        &self.resolver
+    }
+
     /// What keys and their enrolment are set by.
     pub const fn keying(&self) -> &Keying {
         &self.keying
@@ -192,16 +204,20 @@ impl Hosting {
     }
 
     /// The API over `ports`, whose rows are `db`, remembering signatures in `nonces` (one store
-    /// for the API's, one for the webhooks') and reading time and randomness from `clocks`.
-    pub fn wire<P, N, K, D>(self, stores: (P, P::Db), nonces: (N, N), clocks: (K, D)) -> Wired<P, N, K, D>
+    /// for the API's, one for the webhooks') and reading time and randomness from `clocks`, whose
+    /// third part is the resolver that reads the proof records of custom domains.
+    pub fn wire<P, N, K, D, R>(self, stores: (P, P::Db), nonces: (N, N), clocks: (K, D, R)) -> Wired<P, N, K, D, R>
     where
         P: Ports + Clone + 'static,
         P::Db: Db + Clone,
         N: Nonces,
         K: Clock + Clone,
         D: Draw + Clone,
+        R: Resolver,
     {
         let (ports, db) = stores;
+        let (clock, draw, resolver) = clocks;
+        let clocks = (clock, draw);
         let owner: Id<AccountKind> = Id::from_bytes(Self::OWNER);
         let control = || Control::new(ports.clone(), self.origin.clone());
         let enrol = Enrol::new(db.clone(), self.keying.settings(), self.keying.closing());
@@ -214,7 +230,7 @@ impl Hosting {
         let enrol_door = enrol.clone();
         let api = Api::new(control(), (signatures, enrol), clocks.clone(), self.limits);
         let api = self.keying.reports().into_iter().fold(api, Api::with_reports);
-        let api = self.keying.enrolments().into_iter().fold(api, Api::with_enrolments);
+        let api = self.keying.enrolments().into_iter().fold(api, Api::with_enrolments).with_resolver(resolver);
         let hooks = Hooks::new(control(), nonces.1, clocks.clone(), (Forges::default(), Previews::DEFAULT));
         let door = Door::new(self.entering.entry(db.clone()), clocks.clone(), enrol_door, self.entering.config())
             .with_roster(control::Roster::new(db));
@@ -232,16 +248,16 @@ impl Hosting {
 }
 
 /// The routes the API answers: signed calls and webhooks, behind the pending ones.
-type Routes<P, N, K, D> = Gate<
+type Routes<P, N, K, D, R> = Gate<
     Routed<
-        Routed<Api<P, Signatures<<P as Ports>::Db, K, Pinned, N>, K, D>, Hooks<P, N, K, D>>,
+        Routed<Api<P, Signatures<<P as Ports>::Db, K, Pinned, N>, K, D, R>, Hooks<P, N, K, D>>,
         Door<<P as Ports>::Db, K, D>,
     >,
 >;
 
 /// The API a Worker answers with: signed calls, the webhooks, and the pending routes in front.
-pub struct Wired<P: Ports, N, K, D> {
-    calls: Routes<P, N, K, D>,
+pub struct Wired<P: Ports, N, K, D, R> {
+    calls: Routes<P, N, K, D, R>,
     control: Control<P>,
     owner: Id<AccountKind>,
     clock: K,
@@ -250,13 +266,13 @@ pub struct Wired<P: Ports, N, K, D> {
     api: String,
 }
 
-impl<P: Ports, N, K, D> fmt::Debug for Wired<P, N, K, D> {
+impl<P: Ports, N, K, D, R> fmt::Debug for Wired<P, N, K, D, R> {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.debug_struct("Wired").field("api", &self.api).field("ready", &self.ready.get()).finish_non_exhaustive()
     }
 }
 
-impl<P: Ports + 'static, N, K: Clock, D> Wired<P, N, K, D> {
+impl<P: Ports + 'static, N, K: Clock, D, R> Wired<P, N, K, D, R> {
     /// The host that answers the API.
     pub fn api(&self) -> &str {
         &self.api
@@ -301,13 +317,14 @@ impl<P: Ports + 'static, N, K: Clock, D> Wired<P, N, K, D> {
     }
 }
 
-impl<P, N, K, D> Answers for Wired<P, N, K, D>
+impl<P, N, K, D, R> Answers for Wired<P, N, K, D, R>
 where
     P: Ports + Clone + 'static,
     P::Db: Db,
     N: Nonces,
     K: Clock + Clone,
     D: Draw + Clone,
+    R: Resolver,
 {
     async fn answer(&self, request: &Request) -> Reply {
         match self.boot().await {

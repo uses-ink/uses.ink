@@ -53,7 +53,7 @@ fn variables() -> Map {
 
 /// What one test runs against: the API, its clock, and the folder the blobs are in.
 struct Rig {
-    api: Wired<Ports, Remembered, &'static Manual, System>,
+    api: Wired<Ports, Remembered, &'static Manual, System, authority_dns::Offline>,
     clock: &'static Manual,
     outbox: Outbox,
     _folder: tempfile::TempDir,
@@ -74,7 +74,8 @@ impl Rig {
             Box::leak(Box::new(Manual::new(Timestamp::from_second(1_800_000_000).unwrap(), 0)));
         let hosting = Hosting::read(vars).unwrap();
         let outbox = hosting.entering().outbox().clone();
-        let api = hosting.wire((ports, db), (Remembered::new(), Remembered::new()), (clock, System));
+        let api =
+            hosting.wire((ports, db), (Remembered::new(), Remembered::new()), (clock, System, authority_dns::Offline));
         Self { api, clock, outbox, _folder: folder }
     }
 

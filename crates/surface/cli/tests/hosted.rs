@@ -23,7 +23,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use hostrig::{Browser, Dev, Got, Laptop, Mailbox, Ran, Told, Wire, tarred};
+use hostrig::{Browser, Dev, Got, Laptop, Mailbox, Ran, Told, Wire, Zone, tarred};
 use serde_json::{Value, json};
 use sig::{Seed, Signer};
 
@@ -77,7 +77,8 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     let hand = keyed::Keyed::operator(&data, &audience);
     let operators = std::fs::read_to_string(data.join("operator-keys")).unwrap();
     let mailbox = Mailbox::start(told.port + 2000);
-    let dev = Dev::start(&told, operators.trim(), (&root.join("worker.log"), &mailbox));
+    let zone = Zone::start(told.port + 3000);
+    let dev = Dev::start(&told, operators.trim(), (&root.join("worker.log"), &mailbox, &zone));
     let wire = Wire { port };
     let sign = |method: &str, target: &str, body: &[u8]| hand.sign(method, target, body);
     // the same wait for the hand-signed key, with a fresh signature each time
@@ -361,6 +362,37 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     said.push(format!("e2e the pushed site was served in {} ms", served.millis));
     let again = folder.ink(&["push", "--wait", "60"]);
     assert_eq!(again.code, 0, "pushing the same tree twice is quiet: {}", again.said());
+
+    // a custom domain is claimed, proved by a TXT record read over DNS-over-HTTPS, and then serves
+    let added = folder.ink(&["domain", "add", "www.example.org", "--json"]);
+    assert_eq!(added.code, 0, "{}\n{}", added.said(), dev.said());
+    let record = added.json()["record"].clone();
+    assert_eq!(record["host"], "_uses-ink.www.example.org");
+    let proof = record["value"].as_str().unwrap().to_owned();
+    let foreign = format!("www.example.org:{port}");
+    assert_eq!(wire.send(&foreign, ("GET", "/"), (&[], b"")).status, 404, "a claim serves nothing");
+    let early = folder.ink(&["domain", "prove", "www.example.org"]);
+    assert_ne!(early.code, 0, "{}", early.said());
+    assert!(early.said().contains("publish the TXT record"), "{}", early.said());
+    zone.publish("uses-ink-domain=00000000000000000000000000000000");
+    assert_ne!(folder.ink(&["domain", "prove", "www.example.org"]).code, 0, "another token proves nothing");
+    zone.publish(&proof);
+    let proving = std::time::Instant::now();
+    let proved = folder.ink(&["domain", "prove", "www.example.org", "--json"]);
+    assert_eq!(proved.code, 0, "{}\n{}", proved.said(), dev.said());
+    assert_eq!(proved.json()["state"], "proven");
+    said.push(format!("e2e a domain was proved over DNS-over-HTTPS in {} ms", proving.elapsed().as_millis()));
+    let asked = zone.asked();
+    assert!(
+        asked.iter().all(|line| line.contains("name=_uses-ink.www.example.org") && line.ends_with("json=true")),
+        "{asked:?}"
+    );
+    let custom = wire.send(&foreign, ("GET", "/"), (&[], b""));
+    assert_eq!(custom.status, 200, "the proved name serves the site: {}\n{}", custom.text(), dev.said());
+    assert!(custom.text().contains("A source folder"), "{}", custom.text());
+    assert_eq!(folder.ink(&["domain", "remove", "www.example.org"]).code, 0);
+    assert_eq!(wire.send(&foreign, ("GET", "/"), (&[], b"")).status, 404, "a removed name serves nothing");
+    said.push("e2e a proved custom domain served the site and a removed one did not".to_owned());
 
     // logout: the key revokes itself and the machine forgets it
     let out = laptop.ink(&["logout", "--json"]);

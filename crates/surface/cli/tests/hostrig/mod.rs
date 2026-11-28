@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use edge_api::tar::Writer;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// What the test is told by `cargo xtask worker app`.
 pub struct Told {
@@ -54,7 +54,7 @@ pub struct Dev {
 impl Dev {
     /// Starts the Worker with `operators` as the operator's keys and `mail` as its relay, and waits
     /// until it listens.
-    pub fn start(told: &Told, operators: &str, (log, mail): (&Path, &Mailbox)) -> Self {
+    pub fn start(told: &Told, operators: &str, (log, mail, zone): (&Path, &Mailbox, &Zone)) -> Self {
         let port = told.port;
         let file = std::fs::File::create(log).unwrap();
         let vars = [
@@ -64,6 +64,7 @@ impl Dev {
             "AUTH_SKEW:5".to_owned(),
             "LOOKUP_TTL:0".to_owned(),
             format!("MAIL_URL:http://127.0.0.1:{}/send", mail.port),
+            format!("RESOLVER_URL:http://127.0.0.1:{}/dns-query", zone.port),
             "MAIL_FROM:ink@localhost".to_owned(),
             format!("MAIL_TOKEN:{}", Mailbox::TOKEN),
             // few enough that the test reaches the limit
@@ -569,5 +570,88 @@ impl Laptop {
         let right = person.send(("POST", &path), &serde_json::json!({ "fingerprint": fingerprint }).to_string());
         assert_eq!(right.status, 200, "{}", right.text());
         waiting.finish()
+    }
+}
+
+/// A DNS-over-HTTPS server of one zone: it answers the JSON form for the TXT records it was given
+/// and says the name does not exist for any other, and it keeps what it was asked.
+pub struct Zone {
+    pub port: u16,
+    records: Arc<Mutex<Vec<String>>>,
+    asked: Arc<Mutex<Vec<String>>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Zone {
+    /// Listens on `port`.
+    pub fn start(port: u16) -> Self {
+        let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let records = Arc::new(Mutex::new(Vec::new()));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (have, kept, quit) = (Arc::clone(&records), Arc::clone(&asked), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            while !quit.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((stream, _)) => Self::answer(stream, &have, &kept),
+                    Err(_) => std::thread::sleep(Duration::from_millis(20)),
+                }
+            }
+        });
+        Self { port, records, asked, stop }
+    }
+
+    fn answer(mut stream: TcpStream, records: &Mutex<Vec<String>>, asked: &Mutex<Vec<String>>) {
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut bytes = Vec::new();
+        let mut chunk = [0_u8; 4096];
+        while !bytes.windows(4).any(|window| window == b"\r\n\r\n") {
+            let read = stream.read(&mut chunk).unwrap_or(0);
+            assert!(read > 0, "the question ended before its head");
+            bytes.extend_from_slice(&chunk[..read]);
+        }
+        let head = String::from_utf8_lossy(&bytes).into_owned();
+        let line = head.lines().next().unwrap_or_default().to_owned();
+        let accepted = head.to_ascii_lowercase().contains("accept: application/dns-json");
+        asked.lock().unwrap().push(format!("{line} json={accepted}"));
+        let name = line.split("name=").nth(1).and_then(|rest| rest.split(['&', ' ']).next()).unwrap_or_default();
+        let texts = records.lock().unwrap().clone();
+        let body = if texts.is_empty() || !accepted {
+            json!({ "Status": 3 })
+        } else {
+            let answers: Vec<Value> = texts
+                .iter()
+                .map(|text| json!({ "name": name, "type": 16, "TTL": 60, "data": format!("\"{text}\"") }))
+                .collect();
+            json!({ "Status": 0, "Answer": answers })
+        };
+        let text = body.to_string();
+        stream
+            .write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/dns-json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{text}",
+                    text.len()
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+    }
+
+    /// Publishes `value` as a TXT record of the zone.
+    pub fn publish(&self, value: &str) {
+        self.records.lock().unwrap().push(value.to_owned());
+    }
+
+    /// The questions asked so far, as the request line and whether the JSON form was asked for.
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Drop for Zone {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 }

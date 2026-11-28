@@ -37,6 +37,7 @@ impl Order {
         (
             "uses-ink-edge-app",
             &[
+                "uses-ink-authority-dns-doh",
                 "uses-ink-blob",
                 "uses-ink-blob-r2",
                 "uses-ink-build",
@@ -63,6 +64,8 @@ impl Order {
         (
             "uses-ink-edge-worker",
             &[
+                "uses-ink-authority-dns",
+                "uses-ink-authority-dns-doh",
                 "uses-ink-authority-forge",
                 "uses-ink-blob",
                 "uses-ink-blob-dir",
@@ -347,6 +350,8 @@ impl Order {
         ),
         // The mail port (decision 0066): typed messages and a trait, no adapter; the SMTP adapter
         // takes the port and the secret type that holds its password.
+        // a Resolver over DNS-over-HTTPS: the port a Worker fills with fetch (decision 0275)
+        ("uses-ink-authority-dns-doh", &["uses-ink-authority-dns", "uses-ink-control"]),
         ("uses-ink-mail", &[]),
         ("uses-ink-mail-conformance", &["uses-ink-mail"]),
         ("uses-ink-mail-cf", &["uses-ink-mail", "uses-ink-mail-conformance"]),

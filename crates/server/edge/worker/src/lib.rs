@@ -40,4 +40,4 @@ pub use nonce::{Remote, Unreached};
 #[cfg(target_arch = "wasm32")]
 pub use serve::{Answered, Serve};
 #[cfg(target_arch = "wasm32")]
-pub use wasm::{Platform, Post, Relay, Telling, Undelivered};
+pub use wasm::{Fetched, Platform, Post, Relay, Telling, Undelivered, Unfetched};

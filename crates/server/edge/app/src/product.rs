@@ -4,12 +4,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use authority_dns_doh::Doh;
 use blob_r2::R2;
 use control::{Control, Origin};
 use db_d1::D1;
 use edge::{Edge, Limits};
 use edge_api::Limits as Budget;
-use edge_worker::{Calls, Hosting, Pass, Platform, Post, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
+use edge_worker::{Calls, Fetched, Hosting, Pass, Platform, Post, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
 use queue_cf::{Cf, Queues};
 use queue_rows::Local;
 use secret_worker::Worker;
@@ -22,7 +23,7 @@ type Store = Arc<D1>;
 type Ports = Arc<(Store, R2, Cf<Store, Queues>, Worker)>;
 
 /// The API over the Worker's ports and the nonce object.
-type Answers = Wired<Ports, Remote, Platform, Platform>;
+type Answers = Wired<Ports, Remote, Platform, Platform, Doh<Fetched>>;
 
 /// Why a request could not be started: a variable or a binding.
 #[derive(Debug)]
@@ -143,9 +144,9 @@ impl Product {
         let (host, limits): (String, Budget) = (hosting.api().to_owned(), hosting.limits());
         let lookup = hosting.lookup();
         let post = Rc::new(Post::new(hosting.entering().mailing(), hosting.entering().outbox().clone()));
-        let wired = hosting.wire((Arc::clone(&ports), db), (nonces()?, nonces()?), (Platform, Platform));
-        let builds =
-            Rc::new(Pass::new(Control::new(Arc::clone(&ports), origin.clone()), Arc::clone(&ports), Platform));
+        let resolver = Doh::new(Fetched, hosting.resolver());
+        let wired = hosting.wire((Arc::clone(&ports), db), (nonces()?, nonces()?), (Platform, Platform, resolver));
+        let builds = Rc::new(Pass::new(Control::new(Arc::clone(&ports), origin.clone()), Arc::clone(&ports), Platform));
         let sites = Sited::new(Control::new(ports, origin), Platform, &lookup);
         let edge = Edge::new(sites, Stored::new(R2::new(bucket()?)), Limits::default()).map_err(Unstarted::Edge)?;
         Ok(Self { api: Calls::new(wired, limits), host, post, builds, serve: Serve::new(edge) })

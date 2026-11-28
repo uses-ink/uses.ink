@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 # everything is a Worker's: bindings and a request exist only inside one, so a native build is empty
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+authority-dns-doh.workspace = true
 blob.workspace = true
 blob-r2.workspace = true
 build.workspace = true
