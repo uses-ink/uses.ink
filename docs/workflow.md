@@ -219,7 +219,7 @@ farm wait <id>
 | `lock` | nothing: prints `tools/shoot/package-lock.json` between markers, to be committed |
 
 A page can also be taken close up (decision 0290). The elements and states are the lists of
-`tools/xtask/src/shoot/look.rs`: each is a CSS selector, an act (`hover`, `press` with the pointer held down and released away
+`tools/xtask/src/shoot/plan.rs`: each is a CSS selector, an act (`hover`, `press` with the pointer held down and released away
 from the element so nothing is clicked, or `focus` reached by the keyboard so the ring shows) and a wait in milliseconds, and
 makes `<page>-<width>-<name>.png`, the element with 28 px round it, taken with motion on. A selector that matches nothing is
 an error that names it. The landing is also taken at moments after its load (`<page>-<width>-t<ms>.png`), as frames of the

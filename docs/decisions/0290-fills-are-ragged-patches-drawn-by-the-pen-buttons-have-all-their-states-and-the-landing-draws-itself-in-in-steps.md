@@ -60,7 +60,7 @@ leaves the rest of them as built.
   (`style-src 'self'`, no script) is as it was. Verified in Chromium: a file's own `<style>` runs in an image under
   that policy.
 - **Seen, not guessed.** `cargo xtask shoot` takes close pictures of named elements in the states hover, press and
-  focus, with motion on, after a wait (`tools/xtask/src/shoot/look.rs`), and the landing at fixed moments after its
+  focus, with motion on, after a wait (`tools/xtask/src/shoot/plan.rs`), and the landing at fixed moments after its
   load. A selector that matches nothing is an error that names it. The moments come from the browser's screencast, since
   a screenshot of a page that is drawing itself takes seconds; each moment takes the last frame at or before it and the
   log says which frame that was. The rest picture of the landing waits for the scene to finish.
