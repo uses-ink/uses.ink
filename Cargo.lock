@@ -6567,7 +6567,7 @@ dependencies = [
 name = "uses-ink-build-process"
 version = "0.0.0"
 dependencies = [
- "jiff",
+ "jiff 1.0.3",
  "pollster",
  "serde_json",
  "tempfile",
@@ -6864,7 +6864,7 @@ name = "uses-ink-edge-app"
 version = "0.0.0"
 dependencies = [
  "futures-util",
- "jiff",
+ "jiff 1.0.3",
  "serde",
  "serde_json",
  "uses-ink-blob",
