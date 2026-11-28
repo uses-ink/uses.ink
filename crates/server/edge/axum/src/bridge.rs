@@ -85,8 +85,9 @@ impl Bridge {
         let cookie = head.headers.get("cookie").map(|value| value.as_bytes().to_vec());
         let origin = head.headers.get("origin").and_then(|value| value.to_str().ok()).map(str::to_owned);
         let site = head.headers.get("sec-fetch-site").and_then(|value| value.to_str().ok()).map(str::to_owned);
-        // a forge's webhook is read by its own headers; no other route reads any beyond the four above
-        let headers = Self::hook_headers(&head, &path);
+        // a forge's webhook is read by its own headers; no other route reads any beyond the four
+        // above and the tag a browser holds a copy by
+        let headers = Self::read_headers(&head, &path);
         let peer = head.extensions.get::<Peer>().and_then(|peer| peer.0).map(|address| address.ip().to_canonical());
         let source = match self.forwarded.client(peer, &head.headers) {
             Ok(source) => source,
@@ -112,10 +113,16 @@ impl Bridge {
         }
     }
 
-    /// The headers a forge's webhook is read by, and none for any other route.
-    fn hook_headers(head: &axum::http::request::Parts, path: &str) -> Vec<(String, String)> {
+    /// The headers a forge's webhook is read by; on any other route only `If-None-Match`, which a
+    /// served file answers with a 304 when the copy held is current.
+    fn read_headers(head: &axum::http::request::Parts, path: &str) -> Vec<(String, String)> {
         if !path.starts_with(edge_api::HOOKS) {
-            return Vec::new();
+            return head
+                .headers
+                .get_all("if-none-match")
+                .iter()
+                .filter_map(|value| Some(("if-none-match".to_owned(), value.to_str().ok()?.to_owned())))
+                .collect();
         }
         head.headers
             .iter()
