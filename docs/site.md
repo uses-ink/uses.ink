@@ -75,7 +75,21 @@ The look of the site is the design pass, not a second tool's: white paper, black
 headings, Literata for the text, the red pen for uses.ink speaking. It has no dark scheme, since the design
 has none. It is looked at in a browser: `cargo xtask shoot site` draws the landing page and the docs in headless
 Chromium on a farm host at 1440 and 390 pixels wide (decision 0240, `docs/workflow.md`), and the stylesheet was
-corrected against the mock's own pictures. The owner's eye is still the last check.
+corrected against the mock's own pictures. Since decision 0290 it also takes close pictures of a button, a link and a
+field in hover, press and focus, and the landing at fixed moments of its load (`docs/workflow.md`), because the owner
+found the fills, the buttons and the motion wrong, and those can only be judged looking at them. The owner's eye is
+still the last check.
+
+What the look does, in short (decisions 0180, 0182, 0190 and 0290):
+
+- **Fills** are ragged patches of paint, drawn once by the pen (`cargo xtask brand` writes `/marks/patch-<colour>-<n>.svg`,
+  four colours in two hands), laid as a nine-slice on a box's `::before` and moved 5 px right and 4 px down so they
+  miss their lines. A framed box wears its frame on `::after`, above its fill. No script draws either.
+- **Buttons and links** have a pointed-at state, a pressed state (the frame lands on the fill), a dashed red focus ring
+  and, where a control can be disabled, a disabled look. Links grow a highlighter in four steps.
+- **Motion** is stepped and sits inside `prefers-reduced-motion: no-preference`. The landing's scene draws itself, stroke
+  by stroke and then fill by fill, inside its own SVG file (masks along each stroke's centreline), and its arrows and
+  ticks wipe in. With the preference set nothing moves and every mark is at its end.
 
 Closed by 0140 to 0142, and by 0180 to 0182 for the look: the sidebar and previous and next links, the uses.ink look through theme
 tokens (T3), the outline of a page, the `page.kind` of a whole folder and the order of listings.
