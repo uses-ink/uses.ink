@@ -110,18 +110,18 @@ mod test {
 
     #[test]
     fn a_deploy_counts_its_pages_and_not_the_not_found_page() {
-        let pages = Pages::of(&manifest(&[("/", b"home"), ("/about/", b"about"), ("/404", b"gone")]));
+        let pages = Pages::of(&manifest(&[("/", b"home"), ("/about", b"about"), ("/404", b"gone")]));
         assert_eq!(pages.count(), 2);
     }
 
     #[test]
     fn a_change_lists_the_pages_added_edited_and_removed() {
-        let before = Pages::of(&manifest(&[("/", b"home"), ("/about/", b"about"), ("/old/", b"old")]));
-        let after = Pages::of(&manifest(&[("/", b"home"), ("/about/", b"about, longer"), ("/posts/new/", b"new")]));
+        let before = Pages::of(&manifest(&[("/", b"home"), ("/about", b"about"), ("/old", b"old")]));
+        let after = Pages::of(&manifest(&[("/", b"home"), ("/about", b"about, longer"), ("/posts/new", b"new")]));
         let change = after.change(&before);
-        assert_eq!(change.added, ["/posts/new/"]);
-        assert_eq!(change.edited, ["/about/"]);
-        assert_eq!(change.removed, ["/old/"]);
+        assert_eq!(change.added, ["/posts/new"]);
+        assert_eq!(change.edited, ["/about"]);
+        assert_eq!(change.removed, ["/old"]);
         assert!(after.change(&after).is_empty());
     }
 }
