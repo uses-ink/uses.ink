@@ -174,6 +174,25 @@ class Page {
     this.notes.forEach((note) => say(`${this.name}: ${note}`));
   }
 
+  /** The box and the type size of every element worth comparing, one line each, in document order. */
+  async boxes() {
+    if (!this.shot.boxes) return;
+    const rows = await this.page.evaluate(() => {
+      const picked = "header, header > a, nav a, h1, h2, h3, section, form, input, button, img, svg, footer, footer a, pre, aside, figure, p, li, ul";
+      return [...document.querySelectorAll(picked)]
+        .filter((el) => !el.closest("svg") || el.tagName.toLowerCase() === "svg")
+        .slice(0, 400)
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          const text = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 18);
+          const label = el.tagName.toLowerCase() + (el.getAttribute("src") ? ` ${el.getAttribute("src")}` : "");
+          return `${label} "${text}" x=${Math.round(box.x)} y=${Math.round(box.y + scrollY)} w=${Math.round(box.width)} h=${Math.round(box.height)} fs=${style.fontSize} ls=${style.letterSpacing}`;
+        });
+    });
+    rows.forEach((row) => say(`${this.name}: box ${row}`));
+  }
+
   /** The picture of the whole page. */
   async take() {
     const height = await this.page.evaluate(() => document.documentElement.scrollHeight);
@@ -335,6 +354,7 @@ if (plan.probe) {
       try {
         await page.open();
         await page.measure();
+        await page.boxes();
         await page.take();
         await page.look();
         await page.play();

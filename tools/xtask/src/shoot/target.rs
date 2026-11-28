@@ -78,7 +78,11 @@ impl Folder {
         let shot = |name: String, route: &str| Shot::at(name, url(route));
         if self.name == "landing" {
             return Ok(vec![
-                shot("landing".to_owned(), "/").settled(Looks::DRAWN).seen(&Looks::LANDING).moving(&Looks::MOMENTS),
+                shot("landing".to_owned(), "/")
+                    .boxed()
+                    .settled(Looks::DRAWN)
+                    .seen(&Looks::LANDING)
+                    .moving(&Looks::MOMENTS),
             ]);
         }
         let mut shots: Vec<Shot> = Self::DOCS

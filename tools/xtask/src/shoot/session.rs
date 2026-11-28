@@ -191,8 +191,11 @@ impl Session {
         let port = Self::MOCK;
         let page =
             |name: &str, route: &str| Shot::at(format!("mock-{name}"), format!("http://127.0.0.1:{port}/{route}"));
-        let shots =
-            vec![page("landing", "index.html"), page("reader", "reader/index.html"), page("post", "reader/post.html")];
+        let shots = vec![
+            page("landing", "index.html").boxed(),
+            page("reader", "reader/index.html"),
+            page("post", "reader/post.html"),
+        ];
         self.finish(report, shots, Some(Static { root: from, port }))
     }
 }

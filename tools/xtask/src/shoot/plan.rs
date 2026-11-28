@@ -27,12 +27,15 @@ pub(crate) struct Shot {
     /// Moments after the page loads, in milliseconds, at which the page is taken as it is
     /// then, with motion on.
     pub(crate) motion: Vec<u32>,
+    /// Whether the log lists the box and the type size of every element worth comparing, to read
+    /// the numbers of a layout beside another's.
+    pub(crate) boxes: bool,
 }
 
 impl Shot {
     /// A page with no state and no motion: one picture at rest.
     pub(crate) fn at(name: String, url: String) -> Self {
-        Self { name, url, login: None, status: 200, states: Vec::new(), settle: 0, motion: Vec::new() }
+        Self { name, url, login: None, status: 200, states: Vec::new(), settle: 0, motion: Vec::new(), boxes: false }
     }
 
     /// This page, also taken in `states`.
@@ -46,6 +49,13 @@ impl Shot {
     #[must_use]
     pub(crate) fn settled(mut self, settle: u32) -> Self {
         self.settle = settle;
+        self
+    }
+
+    /// This page, with the boxes of its elements listed in the log.
+    #[must_use]
+    pub(crate) const fn boxed(mut self) -> Self {
+        self.boxes = true;
         self
     }
 
