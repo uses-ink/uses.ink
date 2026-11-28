@@ -17,9 +17,9 @@ git reach is 0250. This records what was fixed and what is left, so no limit is 
 
 - **A push that cannot be queued does not use up its delivery.** The delivery id is claimed in the nonce store
   before the build is queued, so a queue that failed made the forge's retry a `409 replayed`. A failed queue now
-  releases the claim (`Nonces::release`). The hosted store (`edge/worker`, a Durable Object) has no release yet, so
-  there the claim is kept until its window ends and the log says `claim-kept`; the default of the port is that
-  answer, which is a limit, not a silence. **Reversal:** add `release` to the object's ledger.
+  releases the claim (`Nonces::release`). The hosted store (`edge/worker`, a Durable Object) releases too: its wire
+  carries what to do with the pair (`claim` or `release`) and the object's ledger forgets it. A store that cannot
+  forget answers `Kept`, the default of the port, and the log says `claim-kept`.
 - **A missing signature header is answered as a bad one.** A followed repository answered `400 hook.header.missing`
   and an unfollowed one `401 hook.signature.invalid`, which told a stranger which repositories are followed. Both now
   answer `401 hook.signature.invalid` with one message. The forge crates still say `Missing` to their own callers.
