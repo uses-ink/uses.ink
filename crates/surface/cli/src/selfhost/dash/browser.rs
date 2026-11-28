@@ -561,7 +561,12 @@ impl<A: Answers> Screens for Browser<'_, A> {
         let site = self.owned(who, handle).await?;
         let job = self.pages.control.job(build).await?;
         let job = job.filter(|job| job.site == site.id).ok_or(Failure::NoBuild { build })?;
-        let replay = self.replay(&site, &job).await?;
+        let replay = if job.state.ended() {
+            self.replay(&site, &job).await?
+        } else {
+            let said = self.pages.runs.tail(build, 0).map_or_else(Vec::new, |tail| tail.events);
+            Some(Replay::running(&said)?)
+        };
         let lines = replay.as_ref().map_or_else(Vec::new, Replay::recorded);
         let ended = job.state.ended().then(|| view::Ended::Finished(Self::outcome(&job, replay.as_ref())));
         Ok(Logged::Stored(view::Stored::new(handle.clone(), build, lines, ended)))

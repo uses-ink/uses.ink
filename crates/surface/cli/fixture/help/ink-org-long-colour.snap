@@ -12,6 +12,7 @@ Make organizations and manage who is in them.
   \e[1m\e[36mcreate\e[0m  Make an organization, with you as its owner
   \e[1m\e[36mlist\e[0m    The organizations you are a member of
   \e[1m\e[36mmember\e[0m  Who is in an organization
+  \e[1m\e[36mleave\e[0m   Leave an organization
 
 \e[1mNotes\e[0m
   An organization owns sites and deploy keys of its own, so they outlive any

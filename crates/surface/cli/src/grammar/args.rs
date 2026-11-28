@@ -97,6 +97,8 @@ pub enum Command {
     Status(crate::command::publish::Status),
     /// Wait for the next deploy of this commit and report it.
     Watch(crate::command::publish::Watch),
+    /// Read what a build said, as it says it.
+    Logs(crate::command::publish::Logs),
     /// List, read, roll back and resume deploys.
     Deploy(Deploy),
     /// `ink deploy list`, as `research/flow.md` spells it.
@@ -351,6 +353,12 @@ pub struct Serve {
     /// [default: `http://localhost:` and the listening port]
     #[arg(long, help_heading = Heading::SERVER)]
     pub origin: Option<String>,
+    /// Prints a fresh single-use sign-in link for the owner, then exits without serving. Use it
+    /// when the first-run link is lost. Give the same `--data`, `--origin` and `--addr` the server
+    /// runs with, so the link points at it; a server that runs meanwhile accepts it. It does
+    /// not refuse because a session exists: the data folder is what proves the right to ask.
+    #[arg(long, requires = "data", conflicts_with = "print_config", help_heading = Heading::SERVER)]
+    pub admin_link: bool,
     /// Prints every setting a start would run with, each with its default or the flag that
     /// changed it, and exits. With `--json` it is the document `ink serve --json` prints when it
     /// starts. Nothing is bound, made or written: the data folder and the first-run link are left
@@ -391,6 +399,13 @@ pub struct Serve {
     /// The largest exported archive, in bytes. [default: 268435456]
     #[arg(long, help_heading = Heading::LIMITS)]
     pub export_bytes: Option<u64>,
+    /// How many builds the server keeps the events of while they run and after, so the dashboard
+    /// and `ink logs` show a build that has not ended. At least 1. [default: 16]
+    #[arg(long, help_heading = Heading::LIMITS)]
+    pub live_builds: Option<u64>,
+    /// The most events of one build the server keeps for that. At least 1. [default: 5000]
+    #[arg(long, help_heading = Heading::LIMITS)]
+    pub live_events: Option<u64>,
     /// Seconds between polls of a git source. At least 10. [default: 600]
     #[arg(long, help_heading = Heading::LIMITS)]
     pub poll_interval: Option<u64>,

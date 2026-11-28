@@ -40,6 +40,14 @@ Serve a built deploy the way production does.
                                passkeys are made for: give the address a browser
                                uses to reach this server \e[2m[default:\e[0m
                                \e[2m`http://localhost:`\e[0m \e[2mand\e[0m \e[2mthe\e[0m \e[2mlistening\e[0m \e[2mport]\e[0m
+  \e[1m\e[36m    --admin-link\e[0m             Prints a fresh single-use sign-in link for the
+                               owner, then exits without serving. Use it when
+                               the first-run link is lost. Give the same
+                               `\e[1m\e[36m--data\e[0m`, `\e[1m\e[36m--origin\e[0m` and `\e[1m\e[36m--addr\e[0m` the server runs
+                               with, so the link points at it; a server that
+                               runs meanwhile accepts it. It does not refuse
+                               because a session exists: the data folder is what
+                               proves the right to ask
   \e[1m\e[36m    --print-config\e[0m           Prints every setting a start would run with, each
                                with its default or the flag that changed it, and
                                exits. With `\e[1m\e[36m--json\e[0m` it is the document `\e[1m\e[36mink\e[0m
@@ -77,6 +85,14 @@ Serve a built deploy the way production does.
                                        checked and stored. \e[2m[default: 67108864]\e[0m
   \e[1m\e[36m    --export-bytes\e[0m \e[36m<EXPORT_BYTES>\e[0m    The largest exported archive, in bytes.
                                        \e[2m[default: 268435456]\e[0m
+  \e[1m\e[36m    --live-builds\e[0m \e[36m<LIVE_BUILDS>\e[0m      How many builds the server keeps the
+                                       events of while they run and after, so
+                                       the dashboard and `\e[1m\e[36mink\e[0m \e[1m\e[36mlogs\e[0m` show a build
+                                       that has not ended. At least 1.
+                                       \e[2m[default: 16]\e[0m
+  \e[1m\e[36m    --live-events\e[0m \e[36m<LIVE_EVENTS>\e[0m      The most events of one build the server
+                                       keeps for that. At least 1.
+                                       \e[2m[default: 5000]\e[0m
   \e[1m\e[36m    --poll-interval\e[0m \e[36m<POLL_INTERVAL>\e[0m  Seconds between polls of a git source. At
                                        least 10. \e[2m[default: 600]\e[0m
   \e[1m\e[36m    --poll-max\e[0m \e[36m<POLL_MAX>\e[0m            Seconds a source that does not change is

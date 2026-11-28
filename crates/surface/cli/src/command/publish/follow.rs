@@ -1,14 +1,16 @@
 //! Following a build to its end: looking at the site's builds at an interval, saying each step,
 //! and turning how it ended into a deploy or a failure.
 //!
-//! The server stores a build's log when the build ends, so what can be followed live is where the
-//! build is (queued, running, ended), not which stage it is in; the log is read once, after.
+//! The server keeps what a running build has said (decision 0300), so each look at the site also
+//! reads the events since the last one and says them on stderr; a server that keeps none says
+//! nothing until the build ends, and the events are then read from the stored log.
 
 use std::time::{Duration, Instant};
 
+use super::said::Said;
 use super::view::Pushed;
 use crate::deploy::{Calls, Failure, Logged, Short};
-use crate::output::Io;
+use crate::output::{Io, Say};
 use crate::output::error::Error;
 use crate::output::stage::{StageLine, Verb};
 use crate::output::term::Phase;
@@ -54,7 +56,7 @@ impl Follow<'_> {
     /// more is [`Failure::Absent`], one that outlasts the wait is [`Failure::Waited`].
     pub(crate) fn until(&self, build: BuildId, io: &mut Io<'_>) -> Result<Built, Error> {
         let started = Instant::now();
-        let mut seen: Option<JobState> = None;
+        let (mut seen, mut from): (Option<JobState>, u64) = (None, 0);
         io.begin(Phase::Building, Self::STEPS, "steps");
         loop {
             let builds = self.calls.block(self.calls.api.builds())?;
@@ -66,6 +68,7 @@ impl Follow<'_> {
                 io.begin(Phase::Building, Self::STEPS, "steps");
                 seen = Some(here.state);
             }
+            from = self.speak(build, from, io)?;
             io.tick(Self::done(here.state), Some(here.state.name()))?;
             if here.state.ended() {
                 io.end()?;
@@ -77,6 +80,17 @@ impl Follow<'_> {
             }
             std::thread::sleep(self.poll);
         }
+    }
+
+    /// Says what `build` said since event `from` on stderr, and the position to ask from next.
+    fn speak(&self, build: BuildId, from: u64, io: &mut Io<'_>) -> Result<u64, Error> {
+        let tail = self.calls.block(self.calls.api.tail(build, from))?;
+        if !tail.events.is_empty() {
+            io.end()?;
+            io.aside(Say::Stages, &Said(&tail.events))?;
+            io.begin(Phase::Building, Self::STEPS, "steps");
+        }
+        Ok(tail.next)
     }
 
     /// What an ended build came to: the deploy it made, once the site lists it. A build that was

@@ -546,6 +546,17 @@ const ENTRIES: &[Entry] = &[
         ..Entry::built("watch", Group::Publish, "Follow a build of this site to its end")
     },
     Entry {
+        detail: "Prints one line for each event the build said, as the server holds them: while a build runs, what it has said so far, then the rest as it comes. Without a build it reads the one that runs, or the latest. The lines are the result on stdout; where the build is goes to stderr. `--json` prints them all as one document when the command ends.",
+        examples: &[
+            Example { line: "ink logs", about: "Read the running build, or the latest, to its end" },
+            Example { line: "ink logs --no-wait", about: "What the build has said so far, then stop" },
+        ],
+        endings: PUSH,
+        env: SITE_ENV,
+        see: &["ink watch", "ink status"],
+        ..Entry::built("logs", Group::Publish, "Read what a build said, as it says it")
+    },
+    Entry {
         children: DOMAIN_CHILDREN,
         examples: &[
             Example { line: "ink domain add www.example.org", about: "Ask to prove a name" },

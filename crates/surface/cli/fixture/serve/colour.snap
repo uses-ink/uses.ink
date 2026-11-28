@@ -10,7 +10,7 @@ source: crates/standalone/fixture/src/lib.rs
 \e[2m╭─\e[0m \e[1madmin link\e[0m  \e[2mworks for \e[0m\e[35m1\e[0m\e[2md\e[0m\e[2m, shown once and kept nowhere\e[0m
 \e[2m│\e[0m
 \e[2m│\e[0m \e[1m\e[4m\e[36mhttp://api.localhost:8080/login/Zx3kQ9vT2mLp7RwB4nHd6YcAeF8gJs1U\e[0m
-\e[2m╰─\e[0m \e[2mopening it signs you in as the owner\e[0m
+\e[2m╰─\e[0m \e[2mopening it signs you in as the owner; lost it? \e[0m\e[1m\e[36mink serve --admin-link\e[0m
 
 \e[1mAddresses\e[0m
   \e[2mlisten\e[0m     127.0.0.1:8080           \e[2mdefault\e[0m
@@ -52,6 +52,8 @@ source: crates/standalone/fixture/src/lib.rs
   \e[2mupload part\e[0m     \e[35m64\e[0m \e[2mMiB\e[0m   \e[2mdefault\e[0m
   \e[2mexport archive\e[0m  \e[35m256\e[0m \e[2mMiB\e[0m  \e[2mdefault\e[0m
   \e[2mlist rows\e[0m       \e[35m50\e[0m       \e[2mdefault\e[0m
+  \e[2mlive builds\e[0m     \e[35m16\e[0m       \e[2mdefault\e[0m
+  \e[2mlive events\e[0m     \e[35m5000\e[0m     \e[2mdefault\e[0m
 
 \e[1mBackground work\e[0m
   \e[2mpoll every\e[0m        \e[35m30\e[0m\e[2ms\e[0m    \e[1m\e[36m--poll-interval\e[0m

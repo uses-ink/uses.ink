@@ -26,7 +26,12 @@ impl Status {
     pub(crate) fn run(self, io: &mut Io<'_>) -> Result<Exit, Error> {
         let calls = self.remote.folder(&self.dir)?;
         let overview = calls.block(calls.api.overview())?;
-        let standing = Standing::of(&overview);
+        let running = overview.pending.iter().find(|build| build.state == control::JobState::Running);
+        let doing = match running {
+            Some(build) => calls.block(calls.api.tail(build.id, 0))?.events.pop(),
+            None => None,
+        };
+        let standing = Standing::of(&overview).with_doing(doing);
         io.result(&standing)?;
         io.json(&standing)?;
         Ok(Exit::Done)

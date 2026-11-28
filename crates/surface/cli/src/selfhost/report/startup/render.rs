@@ -50,12 +50,21 @@ impl Startup {
                     link.render(into);
                 }
             }
-            Admin::Kept => into.push(
-                Line::new()
-                    .strong(Role::Heading, "admin link")
-                    .pad(2)
-                    .with(Role::Quiet, "not made (one was made before, or an account can sign in)"),
-            ),
+            Admin::Kept => {
+                into.push(
+                    Line::new()
+                        .strong(Role::Heading, "admin link")
+                        .pad(2)
+                        .with(Role::Quiet, "not made (one was made before, or an account can sign in)"),
+                );
+                into.push(
+                    Line::new()
+                        .pad(2)
+                        .with(Role::Quiet, "lost it? ")
+                        .with(Role::Literal, "ink serve --data <FOLDER> --admin-link")
+                        .with(Role::Quiet, " prints a fresh one"),
+                );
+            }
             Admin::Unminted => into.push(
                 Line::new()
                     .strong(Role::Heading, "admin link")

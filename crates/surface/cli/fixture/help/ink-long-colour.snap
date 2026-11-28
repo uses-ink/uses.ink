@@ -26,6 +26,7 @@ Turn a folder of writing into a site, and publish it.
   \e[1m\e[36mpush\e[0m    Send the folder to its site and start a deploy
   \e[1m\e[36mstatus\e[0m  Show what is live and what is building
   \e[1m\e[36mwatch\e[0m   Follow a build of this site to its end
+  \e[1m\e[36mlogs\e[0m    Read what a build said, as it says it
   \e[1m\e[36mdomain\e[0m  Claim, prove, list and remove custom domains
   \e[1m\e[36mrepo\e[0m    Claim, prove, rotate, list and release the site's repository
   \e[1m\e[36mdeploy\e[0m  List, read, roll back and resume deploys

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use model::DeployId;
 use serde::Serialize;
 
+use super::said::Said;
 use crate::deploy::{Moment, Short, Size};
 use crate::output::term::{Doc, Line, Record, Render, Role};
 use build::BuildId;
@@ -68,6 +69,9 @@ pub(crate) struct Standing<'a> {
     pub(crate) health: Health,
     /// Where the domains are: the overview does not hold them, `ink domain list` does.
     pub(crate) domains: &'static str,
+    /// The last thing the running build said, when one runs and the server keeps what it says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) doing: Option<serde_json::Value>,
 }
 
 impl<'a> Standing<'a> {
@@ -81,7 +85,14 @@ impl<'a> Standing<'a> {
             overview,
             health: Health::of(overview),
             domains: "not listed here; `ink domain list` shows them",
+            doing: None,
         }
+    }
+
+    /// The same standing, saying what the running build did last.
+    #[must_use]
+    pub(crate) fn with_doing(self, doing: Option<serde_json::Value>) -> Self {
+        Self { doing, ..self }
     }
 
     /// One build as a line: its id, where it is, what set it off and when.
@@ -109,6 +120,7 @@ impl<'a> Standing<'a> {
 }
 
 impl Render for Standing<'_> {
+    #[expect(clippy::too_many_lines, reason = "one field for each row of the record")]
     fn render(&self, into: &mut Doc) {
         let site = &self.overview.site;
         let address = site.url.as_ref().map_or_else(|| "no address".to_owned(), ToString::to_string);
@@ -145,6 +157,9 @@ impl Render for Standing<'_> {
         }
         for build in &self.overview.pending {
             fields = fields.field("pending", Self::build(build));
+        }
+        if let Some(event) = &self.doing {
+            fields = fields.field("doing", Said::line(event));
         }
         fields = fields.field("domains", Line::new().with(Role::Quiet, self.domains));
         fields.render(into);

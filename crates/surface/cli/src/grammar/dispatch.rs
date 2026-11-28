@@ -150,6 +150,10 @@ impl Command {
                 watch.dir = site;
                 watch.run(io)
             }
+            Self::Logs(mut logs) => {
+                logs.dir = site;
+                logs.run(io)
+            }
             Self::Export(mut export) => {
                 export.dir = site;
                 export.run(io)

@@ -41,6 +41,7 @@ impl Command {
             Self::Push(_) => "push",
             Self::Status(_) => "status",
             Self::Watch(_) => "watch",
+            Self::Logs(_) => "logs",
             Self::Deploy(_) | Self::Deploys(_) => "deploy",
             Self::Export(_) => "export",
             Self::Completions(_) => "completions",

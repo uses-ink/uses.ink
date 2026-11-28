@@ -191,9 +191,11 @@ impl args::Serve {
             budget: host_wasmtime::Budget { time: self.hosting.fetch_time(), ..host_wasmtime::Budget::default() },
         };
         let (blobs, times) = (product.data.join("blobs"), self.hosting.worker());
+        let runs = Arc::clone(&product.runs);
         tasks.start(Task::Worker, (self.hosting.restart(), events), move |clock: Stoppable, events: Events| {
             let (ports, origin, settings, blobs) =
                 (Arc::clone(&ports), origin.clone(), settings.clone(), blobs.clone());
+            let runs = Arc::clone(&runs);
             let remote =
                 Fetching::new(control::Control::new(Arc::clone(&ports), origin.clone()).with_policy(policy), settings);
             Box::pin(async move {
@@ -205,7 +207,7 @@ impl args::Serve {
                     }
                 };
                 let control = control::Control::new(ports, origin).with_policy(policy);
-                let builder = build_process::Local::new(stored).with_remote(remote);
+                let builder = build::Watched::new(build_process::Local::new(stored).with_remote(remote), runs);
                 watch::Worker::new(&control, builder, clock, times).run(&events).await;
             })
         });
@@ -251,6 +253,9 @@ impl args::Serve {
         if self.print_config {
             return self.planned(io);
         }
+        if self.admin_link {
+            return self.reissued(io);
+        }
         let folder = self.folder.as_deref().unwrap_or_else(|| std::path::Path::new(DEFAULT_OUT));
         let deploys = Deploys::new(folder, self.host_mode.into()).map_err(|source| ServeError::Deploys { source })?;
         let mode = Self::mode(&deploys);
@@ -293,6 +298,19 @@ impl args::Serve {
             tasks.join();
         }
         Self::ended(signal.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// `--admin-link`: makes the owner a fresh link, prints it and leaves (decision 0301). The link
+    /// is on stdout, so a script reads it, and shown as the start shows it on stderr.
+    fn reissued(&self, io: &mut Io<'_>) -> Result<Exit, Error> {
+        let data = self.data.as_deref().unwrap_or_else(|| std::path::Path::new(""));
+        let site = self.origin.clone().unwrap_or_else(|| format!("http://localhost:{}", self.address.port()));
+        let made = Product::relink(self, data, &site).map_err(|source| ServeError::Product { source })?;
+        let text = made.link.to_string();
+        io.json(&crate::selfhost::report::startup::Relinked::of(&made, &text))?;
+        io.result(&Answer::of(&text))?;
+        io.aside(Say::Errors, &crate::selfhost::report::startup::Link::new(&text, &made.valid))
+            .map(|()| Exit::Done)
     }
 
     /// Says the start on stderr: the whole report at `-q` and above, and at `-qq` still the

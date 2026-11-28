@@ -26,7 +26,7 @@ mod store;
 mod ttl;
 
 pub use audit::Audit;
-pub use challenge::{Entered, Issued, Pending, Presented, Purpose, Requested};
+pub use challenge::{Entered, Issued, Pending, Presented, Purpose, Relinked, Requested};
 pub use control_rows::{Digest, NotDigest};
 pub use error::{Error, Refused};
 pub use factor::{Credential, Factor, Sort};

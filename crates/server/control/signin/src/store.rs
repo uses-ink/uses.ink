@@ -7,7 +7,7 @@ use sea_query::{Expr, ExprTrait, IntoTableRef, Order, Query};
 
 use super::{
     Audit, Context, Digest, Drawn, Entered, Error, Factor, Issued, Passed, Pending, Presented, Proof, Purpose, Refused,
-    Requested, Session, Settings, Sort, Ttl,
+    Relinked, Requested, Session, Settings, Sort, Ttl,
 };
 use control_rows::fields::Fields;
 use control_rows::id::{Account as AccountKind, Id, Session as SessionKind};
@@ -215,6 +215,50 @@ impl<D: Db> SignIn<D> {
             Err(Error::Db(error)) if error.constraint() == Some(Constraint::Unique) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// Makes a fresh link for `account` when its first-run link is lost (decision 0301). An
+    /// account that has a link address gets a sign-in link for it, which works once like any other.
+    /// An account that never used its first-run link gets a new one in its place: the old one is
+    /// deleted, so only the newest works. No session is looked at, because holding the data folder
+    /// is what this proves.
+    pub async fn relink(
+        &self,
+        account: Id<AccountKind>,
+        drawn: Drawn,
+        now: Timestamp,
+    ) -> Result<Relinked, Error<D::Error>> {
+        let mine = Query::select()
+            .column(table::Factor::Address)
+            .from(table::Factor::Table)
+            .and_where(Expr::col(table::Factor::Kind).eq(Sort::Link.name()))
+            .and_where(Expr::col(table::Factor::AccountId).eq(account.to_string()))
+            .limit(1)
+            .to_owned();
+        let address = self.db.first(mine.into()).await?;
+        let address = address.map(|row| Fields(&row).address(table::Factor::Address)).transpose()?;
+        let (purpose, slot, expires) = match &address {
+            Some(_) => (Purpose::Login, None, self.settings.login.after(now)?),
+            None => (Purpose::Admin, Some(Self::SLOT), self.settings.admin.after(now)?),
+        };
+        if slot.is_some() {
+            let old = Query::delete()
+                .from_table(table::Challenge::Table)
+                .and_where(Expr::col(table::Challenge::Slot).eq(Self::SLOT))
+                .to_owned();
+            self.db.run(old.into()).await?;
+        }
+        let draft = Draft {
+            context: Context::Challenge,
+            purpose,
+            address: address.as_ref(),
+            account: Some(account),
+            slot,
+            proof: drawn.proof,
+            expires,
+        };
+        let issued = self.issue(draft, now).await?;
+        Ok(if address.is_some() { Relinked::Login(issued) } else { Relinked::Admin(issued) })
     }
 
     /// The link a digest names, if it has not been used or ended. The stored digest is compared

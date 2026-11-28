@@ -26,6 +26,14 @@ Server
                                passkeys are made for: give the address a browser
                                uses to reach this server [default:
                                `http://localhost:` and the listening port]
+      --admin-link             Prints a fresh single-use sign-in link for the
+                               owner, then exits without serving. Use it when
+                               the first-run link is lost. Give the same
+                               `--data`, `--origin` and `--addr` the server runs
+                               with, so the link points at it; a server that
+                               runs meanwhile accepts it. It does not refuse
+                               because a session exists: the data folder is what
+                               proves the right to ask
       --print-config           Prints every setting a start would run with, each
                                with its default or the flag that changed it, and
                                exits. With `--json` it is the document `ink
@@ -63,6 +71,14 @@ Limits
                                        checked and stored. [default: 67108864]
       --export-bytes <EXPORT_BYTES>    The largest exported archive, in bytes.
                                        [default: 268435456]
+      --live-builds <LIVE_BUILDS>      How many builds the server keeps the
+                                       events of while they run and after, so
+                                       the dashboard and `ink logs` show a build
+                                       that has not ended. At least 1.
+                                       [default: 16]
+      --live-events <LIVE_EVENTS>      The most events of one build the server
+                                       keeps for that. At least 1.
+                                       [default: 5000]
       --poll-interval <POLL_INTERVAL>  Seconds between polls of a git source. At
                                        least 10. [default: 600]
       --poll-max <POLL_MAX>            Seconds a source that does not change is

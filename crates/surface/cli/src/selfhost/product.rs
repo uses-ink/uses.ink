@@ -6,6 +6,8 @@
 //! `ink login --data <folder>` adds: the server holds no private key and prints no secret. A
 //! `<data>/owner-token` left by an older version is not read, and the start says so.
 
+mod relink;
+
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,6 +16,7 @@ use std::time::Duration;
 use authority_dns::Chosen;
 use authority_repo::Wire;
 use blob_dir::Directory;
+use build::{Keeping, Runs};
 use clock::System;
 use control::signin::{Settings, SignIn};
 use control::{AccountKind, Control, Domain, Id, NewAccount, Origin, Refusal, Remembered, Treed};
@@ -28,6 +31,8 @@ use edge_control::{Back, Fronts};
 use mail::{Link, LinkBase};
 use queue_rows::{Local as Queue, Queued};
 use secret_local::Local as Sealer;
+
+pub(crate) use relink::Reissued;
 
 use crate::grammar::args;
 use crate::selfhost::dash::{Hosted, Pages};
@@ -79,6 +84,11 @@ pub enum Unready {
         /// Why.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    /// `--admin-link` found no database in the data folder, so there is no owner to sign in.
+    Empty {
+        /// Where the database would be.
+        path: PathBuf,
+    },
     /// A setting is wrong.
     Setting {
         /// Its flag.
@@ -92,6 +102,7 @@ impl std::fmt::Display for Unready {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Data { path, .. } => write!(out, "{} could not be made or read", path.display()),
+            Self::Empty { path } => write!(out, "{} does not exist, so there is no owner to sign in", path.display()),
             Self::Adapter { part, .. } => write!(out, "the {part} could not be set up"),
             Self::Setting { flag, .. } => write!(out, "{flag} is not usable"),
         }
@@ -102,6 +113,7 @@ impl std::error::Error for Unready {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Data { source, .. } => Some(source),
+            Self::Empty { .. } => None,
             Self::Adapter { source, .. } | Self::Setting { source, .. } => Some(source.as_ref()),
         }
     }
@@ -153,6 +165,8 @@ pub(crate) struct Product {
     pub(crate) retired: Option<PathBuf>,
     /// The migrations this start applied to the database, by name.
     pub(crate) migrated: Applied,
+    /// What the builds that run in this process have said so far.
+    pub(crate) runs: Arc<Runs>,
 }
 
 impl Product {
@@ -177,6 +191,7 @@ impl Product {
         let account = Self::owner(&control)?;
         let (operators, retired, keys) = Self::credentials(settings, (data, site))?;
         let limits = Self::limits(settings)?;
+        let runs = Arc::new(Runs::new(Self::keeping(settings)?));
         let flags = &settings.signin;
         let secure = Flags::secure(site)?;
         let base = flags.base(site, &settings.api_host)?;
@@ -208,6 +223,7 @@ impl Product {
             .repos(&https)
             .map_err(|e| Unready::Setting { flag: "--forge-hooks", source: Box::new(e) })?;
         let api = api.with_schemes(settings.hosting.schemes()).with_resolver(resolver.clone()).with_repos(repos);
+        let api = api.with_runs(Arc::clone(&runs));
         let api = flags.abuse_limit.into_iter().fold(api, edge_api::Api::with_reports);
         let api = flags.enrol_limit.into_iter().fold(api, edge_api::Api::with_enrolments);
         let (fronts, back) = Self::lookups(&ports, &origin, data, settings)?;
@@ -232,7 +248,7 @@ impl Product {
             .forging
             .repos(&https)
             .map_err(|e| Unready::Setting { flag: "--forge-hooks", source: Box::new(e) })?;
-        let pages = Pages::new(control, (origins, resolver, forges), limits);
+        let pages = Pages::new(control, (origins, resolver, forges), (limits, Arc::clone(&runs)));
         let mailing = Mailing {
             courier,
             told,
@@ -261,6 +277,7 @@ impl Product {
             back: Some(back),
             retired,
             migrated,
+            runs,
         })
     }
 
@@ -381,6 +398,24 @@ impl Product {
         limits.lower(&asked).map_err(|e| Unready::Setting { flag: "the limits", source: Box::new(e) })
     }
 
+    /// What the registry of running builds keeps: the flags, over the defaults.
+    pub(crate) fn keeping(settings: &args::Serve) -> Result<Keeping, Unready> {
+        let defaults = Keeping::default();
+        let count = |flag: &'static str, given: Option<u64>, default: usize| {
+            let Some(given) = given else { return Ok(default) };
+            let wrong = |source: Box<dyn std::error::Error + Send + Sync>| Unready::Setting { flag, source };
+            match usize::try_from(given) {
+                Ok(0) => Err(wrong(Box::new(Zero))),
+                Ok(count) => Ok(count),
+                Err(source) => Err(wrong(Box::new(source))),
+            }
+        };
+        Ok(Keeping {
+            builds: count("--live-builds", settings.live_builds, defaults.builds)?,
+            events: count("--live-events", settings.live_events, defaults.events)?,
+        })
+    }
+
     /// How the loops reach an https git remote: the flags, over the defaults.
     fn https(settings: &args::Serve) -> Result<https::Https, Unready> {
         settings.hosting.https().map_err(|e| Unready::Setting { flag: "--git-ca", source: Box::new(e) })
@@ -397,6 +432,18 @@ impl Product {
         interval.with_lookout(lookout).map_err(|e| Unready::Setting { flag: "--poll-lookout", source: Box::new(e) })
     }
 }
+
+/// A count that must be at least one was zero.
+#[derive(Debug)]
+struct Zero;
+
+impl std::fmt::Display for Zero {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("the count is at least 1")
+    }
+}
+
+impl std::error::Error for Zero {}
 
 impl std::fmt::Debug for Product {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

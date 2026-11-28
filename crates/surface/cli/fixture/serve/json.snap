@@ -371,6 +371,26 @@ source: crates/standalone/fixture/src/lib.rs
           "source": {
             "kind": "default"
           }
+        },
+        {
+          "key": "live_builds",
+          "value": {
+            "unit": "count",
+            "amount": 16
+          },
+          "source": {
+            "kind": "default"
+          }
+        },
+        {
+          "key": "live_events",
+          "value": {
+            "unit": "count",
+            "amount": 5000
+          },
+          "source": {
+            "kind": "default"
+          }
         }
       ]
     },

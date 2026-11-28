@@ -12,6 +12,7 @@ Commands
   create  Make an organization, with you as its owner
   list    The organizations you are a member of
   member  Who is in an organization
+  leave   Leave an organization
 
 Notes
   An organization owns sites and deploy keys of its own, so

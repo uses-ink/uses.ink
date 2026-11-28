@@ -1,6 +1,7 @@
 //! A build's log read back from storage: one line for each event the build wrote, in order,
-//! shown as the event's name and its fields as they were stored. A build that has not ended has
-//! no log yet, and its page asks again every few seconds until it does.
+//! shown as the event's name and its fields as they were stored. A build that has not ended shows
+//! the events it has said so far when the host keeps them (decision 0300), and its page asks again
+//! every few seconds until it ends.
 
 use std::fmt;
 
@@ -65,7 +66,7 @@ impl View for Stored {
         let deploys = Path::of(Screen::Deploys, &self.handle);
         html! {
             p { (Link(&deploys, "All deploys")) }
-            @if self.ended.is_none() { p.look::NOTE role="status" { "This build has not ended, so it has no log yet. This page checks again every few seconds." } }
+            @if self.ended.is_none() { p.look::NOTE role="status" { "This build has not ended. The lines below are what it has said so far, and this page checks again every few seconds." } }
             div.look::LOG role="log" aria-label="Build log" tabindex=0 {
                 @if self.lines.is_empty() { div { "The log is empty." } }
                 @for line in &self.lines {

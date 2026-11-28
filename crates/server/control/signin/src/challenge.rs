@@ -48,6 +48,25 @@ pub enum Requested {
     Declined,
 }
 
+/// What reissuing a lost link made.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Relinked {
+    /// The account has an address: a sign-in link for it, which works once.
+    Login(Issued),
+    /// The account never used its first-run link: a new one, which replaced the old.
+    Admin(Issued),
+}
+
+impl Relinked {
+    /// The link, whichever it is.
+    pub fn issued(&self) -> &Issued {
+        match self {
+            Self::Login(issued) | Self::Admin(issued) => issued,
+        }
+    }
+}
+
 /// What is known of a link that has not been used: what it is for and when it stops working.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

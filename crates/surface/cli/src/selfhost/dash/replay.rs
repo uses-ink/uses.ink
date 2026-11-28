@@ -22,6 +22,11 @@ pub(crate) enum Unreadable {
         /// Why.
         source: serde_json::Error,
     },
+    /// An event of a build that runs cannot be written as JSON.
+    Live {
+        /// Why.
+        source: serde_json::Error,
+    },
     /// A line says a decision, or what the source could do, that this version cannot read.
     Typed {
         /// Which event.
@@ -35,6 +40,7 @@ impl fmt::Display for Unreadable {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json { line, .. } => write!(out, "line {line} of the stored build log is not JSON"),
+            Self::Live { .. } => out.write_str("an event of the running build cannot be shown"),
             Self::Typed { event, .. } => write!(out, "a `{event}` event of the stored build log cannot be read"),
         }
     }
@@ -43,7 +49,7 @@ impl fmt::Display for Unreadable {
 impl std::error::Error for Unreadable {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Json { source, .. } | Self::Typed { source, .. } => Some(source),
+            Self::Json { source, .. } | Self::Live { source } | Self::Typed { source, .. } => Some(source),
         }
     }
 }
@@ -82,6 +88,12 @@ impl Replay {
             }
         }
         Ok(Self(events))
+    }
+
+    /// The events a build that runs has said so far.
+    pub(crate) fn running(events: &[build::Event]) -> Result<Self, Unreadable> {
+        let values = events.iter().map(serde_json::to_value).collect::<Result<Vec<_>, _>>();
+        values.map(Self).map_err(|source| Unreadable::Live { source })
     }
 
     /// Every event as a line of the page.

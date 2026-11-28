@@ -17,9 +17,11 @@ mod said;
 mod tag;
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use authority_dns::Chosen;
 use authority_repo::{Repos, Wire};
+use build::Runs;
 use control::Control;
 use edge_api::{Answers, Cookie, Header, Limits, Media, Method, Origins, Payload, Reply, Request, Status};
 use web::{Body, Cause, Dashboard, Failure, Form, Frame};
@@ -38,13 +40,19 @@ pub(crate) struct Pages {
     resolver: Chosen,
     repos: Option<Repos<Wire>>,
     limits: Limits,
+    runs: Arc<Runs>,
 }
 
 impl Pages {
     /// The pages over `control`, which post only from `origins`, read proof records through
-    /// `resolver` and claim repositories through `repos` when forges are on, within `limits`.
-    pub(crate) fn new(control: Control<Ports>, trust: (Origins, Chosen, Option<Repos<Wire>>), limits: Limits) -> Self {
-        Self { control, origins: trust.0, resolver: trust.1, repos: trust.2, limits }
+    /// `resolver` and claim repositories through `repos` when forges are on, within `limits`, and
+    /// show a build that runs from what `runs` holds.
+    pub(crate) fn new(
+        control: Control<Ports>,
+        trust: (Origins, Chosen, Option<Repos<Wire>>),
+        (limits, runs): (Limits, Arc<Runs>),
+    ) -> Self {
+        Self { control, origins: trust.0, resolver: trust.1, repos: trust.2, limits, runs }
     }
 }
 

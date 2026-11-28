@@ -20,6 +20,7 @@ Publish
   push    Send the folder to its site and start a deploy
   status  Show what is live and what is building
   watch   Follow a build of this site to its end
+  logs    Read what a build said, as it says it
   domain  Claim, prove, list and remove custom domains
   repo    Claim, prove, rotate, list and release the site's repository
   deploy  List, read, roll back and resume deploys

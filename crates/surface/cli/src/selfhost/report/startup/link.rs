@@ -12,6 +12,13 @@ pub(crate) struct Link<'a> {
     valid: &'a Span,
 }
 
+impl<'a> Link<'a> {
+    /// A link to show, and how long it works.
+    pub(crate) const fn new(link: &'a str, valid: &'a Span) -> Self {
+        Self { link, valid }
+    }
+}
+
 impl Startup {
     /// The link this start made, or nothing when it made none.
     pub(crate) fn link(&self) -> Option<Link<'_>> {
@@ -33,9 +40,36 @@ impl Render for Link<'_> {
         let rail = Rail {
             top,
             rows: vec![vec![Line::new().strong(Role::Link, self.link)]],
-            foot: Line::new().with(Role::Quiet, "opening it signs you in as the owner"),
+            foot: Line::new().with(Role::Quiet, "opening it signs you in as the owner; lost it? ").with(
+                Role::Literal,
+                "ink serve --admin-link",
+            ),
             flex: None,
         };
         rail.render(into);
+    }
+}
+
+/// What `ink serve --admin-link --json` prints: `uses.admin-link/v1`.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Relinked<'a> {
+    schema: &'static str,
+    /// The link. A secret: opening it signs in as the owner.
+    link: &'a str,
+    /// Seconds it works.
+    valid: u64,
+    /// `first-run` for a new first-run link, `sign-in` for a sign-in link for the owner's address.
+    kind: &'static str,
+}
+
+impl<'a> Relinked<'a> {
+    /// The document for a link made.
+    pub(crate) fn of(made: &crate::selfhost::product::Reissued, link: &'a str) -> Self {
+        Self {
+            schema: "uses.admin-link/v1",
+            link,
+            valid: made.valid.0.as_secs(),
+            kind: if made.first { "first-run" } else { "sign-in" },
+        }
     }
 }

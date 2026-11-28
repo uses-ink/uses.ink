@@ -21,6 +21,7 @@ use crate::command::source::DEFAULT_OUT;
 use crate::grammar::args::Serve;
 use crate::selfhost::signin::Transport;
 
+pub(crate) use link::{Link, Relinked};
 pub(crate) use plan::Plan;
 pub(crate) use row::{Caution, Row, Source, Span, Value};
 
@@ -352,6 +353,7 @@ impl Rows<'_> {
         section
     }
 
+    #[expect(clippy::too_many_lines, reason = "one row for each limit")]
     fn limits(&self, hosted: &Hosted) -> Section {
         let serve = self.frame.serve;
         let limits = &hosted.plan.limits;
@@ -392,6 +394,16 @@ impl Rows<'_> {
                 Source::given(serve.export_bytes.is_some(), "--export-bytes"),
             ))
             .row(Row::new("list_rows", Value::Count(u64::from(limits.rows)), Source::Default))
+            .row(Row::new(
+                "live_builds",
+                Value::Count(u64::try_from(hosted.plan.keeping.builds).unwrap_or(u64::MAX)),
+                Source::given(serve.live_builds.is_some(), "--live-builds"),
+            ))
+            .row(Row::new(
+                "live_events",
+                Value::Count(u64::try_from(hosted.plan.keeping.events).unwrap_or(u64::MAX)),
+                Source::given(serve.live_events.is_some(), "--live-events"),
+            ))
     }
 
     #[expect(clippy::too_many_lines, reason = "one row for each setting")]

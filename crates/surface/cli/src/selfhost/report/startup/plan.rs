@@ -11,6 +11,7 @@ use crate::selfhost::signin::Flags;
 #[derive(Clone, Debug)]
 pub(crate) struct Plan {
     pub(crate) limits: edge_api::Limits,
+    pub(crate) keeping: build::Keeping,
     pub(crate) interval: watch::Interval,
     pub(crate) keys: Resolved,
     pub(crate) sign: control::signin::Settings,
@@ -33,6 +34,7 @@ impl Plan {
         let relying = flags.relying(site, &serve.api_host)?;
         Ok(Self {
             limits: Product::limits(serve)?,
+            keeping: Product::keeping(serve)?,
             interval: Product::interval(serve)?,
             keys: serve.auth.resolve(&Flags::api_authority(site, &serve.api_host))?,
             sign: flags.settings(),
@@ -52,6 +54,7 @@ impl Plan {
         let mailing = &product.mailing;
         Ok(Self {
             limits: product.limits,
+            keeping: product.runs.keeping(),
             interval: product.interval,
             keys: product.keys.clone(),
             sign: mailing.settings,

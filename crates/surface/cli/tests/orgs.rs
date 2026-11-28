@@ -237,8 +237,8 @@ fn a_member_leaves_an_organization_and_its_last_owner_cannot() {
     let after = ann.send(("GET", "/account"), "");
     assert!(!after.body().contains("Garden club"), "{}", after.body());
     let twice = ann.send(("POST", "/account/leaves"), &format!("org={org}"));
-    assert_eq!(twice.status(), "404", "{}", twice.text);
-    assert!(twice.body().contains("org.member.unknown"), "{}", twice.body());
+    assert_eq!(twice.status(), "409", "{}", twice.text);
+    assert!(twice.body().contains("is not a member"), "{}", twice.body());
 
     // with a second owner the first may go, and the typed answer is the person who left
     let again = machine.ink(&["org", "member", "add", &org, &ann_id, "--role", "owner"]);
@@ -247,5 +247,5 @@ fn a_member_leaves_an_organization_and_its_last_owner_cannot() {
     assert_eq!(gone.code, 0, "{}", gone.said());
     assert_eq!(gone.json()["org"].as_str(), Some(org.as_str()), "{}", gone.out);
     let listed = machine.ink(&["org", "list"]);
-    assert!(!listed.out.contains("Garden club"), "{}", listed.said());
+    assert!(listed.said().contains("You are in no organizations"), "{}", listed.said());
 }

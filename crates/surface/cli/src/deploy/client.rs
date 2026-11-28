@@ -10,7 +10,7 @@ use authority_forge::Repo;
 use build::BuildId;
 use control::{DomainName, Id, SiteKind, Slug};
 use edge_api::view::{
-    BuildView, DeployView, DomainView, Listed, Moved, Previewed, Status as Overview, Unclaimed, Unpreviewed,
+    BuildView, DeployView, DomainView, Listed, Moved, Previewed, Status as Overview, Tailed, Unclaimed, Unpreviewed,
 };
 use edge_api::view::{RepoGiven, RepoReleased, RepoView};
 use edge_api::{Probed, RepoStep};
@@ -166,6 +166,12 @@ impl Api {
             Err(Failure::Refused { status: 404, .. }) => Ok(None),
             Err(other) => Err(other),
         }
+    }
+
+    /// `GET /v1/sites/{site}/builds/{build}/tail/{from}`: what the build has said from event `from`
+    /// on, and whether it can say more (decision 0300).
+    pub(crate) async fn tail(&self, build: BuildId, from: u64) -> Result<Tailed, Failure> {
+        self.look(&format!("builds/{build}/tail/{from}")).await
     }
 
     /// `POST /v1/sites/{site}/rollback`.

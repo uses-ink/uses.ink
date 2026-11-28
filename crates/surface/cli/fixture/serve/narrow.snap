@@ -10,7 +10,7 @@ ink 0.0.0  serve  listening on 127.0.0.1:8080
 ╭─ admin link  works for 1d, shown once and kept nowhere
 │
 │ http://api.localhost:8080/login/Zx3kQ9vT2mLp7RwB4nHd6YcAeF8gJs1U
-╰─ opening it signs you in as the owner
+╰─ opening it signs you in as the owner; lost it? ink serve --admin-link
 
 Addresses
   listen     127.0.0.1:8080           default
@@ -55,6 +55,8 @@ Limits
   upload part     64 MiB   default
   export archive  256 MiB  default
   list rows       50       default
+  live builds     16       default
+  live events     5000     default
 
 Background work
   poll every        30s    --poll-interval

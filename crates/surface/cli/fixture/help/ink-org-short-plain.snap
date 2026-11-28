@@ -9,6 +9,7 @@ Commands
   create  Make an organization, with you as its owner
   list    The organizations you are a member of
   member  Who is in an organization
+  leave   Leave an organization
 
 Global  -C, --json, -q, -v, --color, --no-progress, --log, --log-file
         (see `ink --help`)
