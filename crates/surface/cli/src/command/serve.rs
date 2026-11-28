@@ -273,7 +273,7 @@ impl args::Serve {
         let startup = self.startup(Frame { serve: &self, address, mode, stage: Stage::Serving }, product.as_ref())?;
         io.json(&startup)?;
         io.result(&Answer::of(format_args!("http://{address}")))?;
-        io.aside(Say::Warnings, &startup)?;
+        Self::announce(io, &startup)?;
         let (events, told) = Events::channel();
         let tasks = product.as_ref().map(|product| self.start_tasks(product, &events));
         drop(events);
@@ -293,6 +293,19 @@ impl args::Serve {
             tasks.join();
         }
         Self::ended(signal.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Says the start on stderr: the whole report at `-q` and above, and at `-qq` still the
+    /// first-run link, which is made once and shown nowhere else. With `--json` the report on
+    /// stdout carries it.
+    pub(crate) fn announce(io: &mut Io<'_>, startup: &Startup) -> Result<(), Error> {
+        if io.says(Say::Warnings) {
+            return io.aside(Say::Warnings, startup);
+        }
+        match startup.link() {
+            Some(link) => io.aside(Say::Errors, &link),
+            None => Ok(()),
+        }
     }
 
     /// How the folders are served, as the report names it.

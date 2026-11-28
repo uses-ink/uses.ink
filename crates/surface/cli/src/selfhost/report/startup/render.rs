@@ -1,7 +1,7 @@
 //! The start report for a person: a header, the three addresses to open, the first-run link in a
 //! block of its own, then a table of settings for each part.
 
-use crate::output::term::{Cut, Doc, Glyph, Line, Rail, Render, Role, Table};
+use crate::output::term::{Cut, Doc, Glyph, Line, Render, Role, Table};
 
 use super::{Admin, Caution, Row, Section, Stage, Startup, Urls};
 
@@ -45,20 +45,10 @@ impl Startup {
     /// The first-run link: its own block, whole on one line, with how long it works.
     fn admin(&self, into: &mut Doc) {
         match &self.admin {
-            Admin::Issued { link, valid } => {
-                let top = Line::new()
-                    .strong(Role::Heading, "admin link")
-                    .pad(2)
-                    .with(Role::Quiet, "works for ")
-                    .then(valid.line())
-                    .with(Role::Quiet, ", shown once and kept nowhere");
-                let rail = Rail {
-                    top,
-                    rows: vec![vec![Line::new().strong(Role::Link, link)]],
-                    foot: Line::new().with(Role::Quiet, "opening it signs you in as the owner"),
-                    flex: None,
-                };
-                rail.render(into);
+            Admin::Issued { .. } => {
+                if let Some(link) = self.link() {
+                    link.render(into);
+                }
             }
             Admin::Kept => into.push(
                 Line::new()

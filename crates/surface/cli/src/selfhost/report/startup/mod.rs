@@ -5,6 +5,7 @@
 //! Every setting is a [`Row`] of a typed [`Value`] with its [`Source`]: the default, or the flag
 //! that changed it. Nothing is printed that is not a row, and no row is only prose.
 
+mod link;
 mod plan;
 mod render;
 mod row;

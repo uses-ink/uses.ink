@@ -6,7 +6,8 @@ use std::time::Duration;
 use clap::Parser as _;
 
 use crate::grammar::args::{Cli, Command, Serve};
-use crate::output::term::{Look, Render, Width, Writer};
+use crate::output::term::{Look, Render, Terminal, Width, Writer};
+use crate::output::{Io, Mode, Say};
 
 use super::{Admin, Frame, Hosted, Plan, Release, Source, Span, Stage, Startup, Value};
 
@@ -124,6 +125,35 @@ fn the_first_run_link_is_one_unbroken_token_at_any_width() {
         let look = Look { width: Width::Columns(columns), ..Look::PLAIN };
         assert!(Fixed::text(look, &startup).lines().any(|line| line.contains(link)), "{columns} columns");
     }
+}
+
+/// What `Serve::announce` wrote at `say`, with or without `--json`: stdout, then stderr.
+fn announced(say: Say, json: bool) -> (String, String) {
+    let startup = Fixed::startup(&Fixed::serve(&[]), Stage::Serving);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let terminal = Terminal { out: Look::PLAIN, err: Look::PLAIN, live: false };
+    {
+        let mut io = Io::new(&mut out, &mut err, Mode { json, say, terminal });
+        Serve::announce(&mut io, &startup).unwrap();
+    }
+    (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
+#[test]
+fn a_start_told_to_be_quiet_still_shows_the_first_run_link_and_nothing_else() {
+    let link = "http://api.localhost:8080/login/Zx3kQ9vT2mLp7RwB4nHd6YcAeF8gJs1U";
+    let (out, err) = announced(Say::Errors, false);
+    assert_eq!(out, "", "the link is not the result");
+    assert!(err.contains(link), "{err}");
+    assert!(err.contains("admin link") && !err.contains("listening on") && !err.contains("limits"), "{err}");
+    let (_, warnings) = announced(Say::Warnings, false);
+    assert!(warnings.contains(link) && warnings.contains("listening on"), "{warnings}");
+}
+
+#[test]
+fn with_json_the_link_is_in_the_document_and_stderr_says_nothing() {
+    let (out, err) = announced(Say::Errors, true);
+    assert_eq!((out.as_str(), err.as_str()), ("", ""), "the document is written by the caller");
 }
 
 #[test]
