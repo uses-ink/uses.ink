@@ -79,6 +79,11 @@ impl Piece {
     pub(crate) fn plain(&self) -> String {
         if self.styled { strip_str(&self.text).to_string() } else { self.text.clone() }
     }
+
+    /// `text`, a part of this piece's plain text, in this piece's role and strength.
+    fn sliced(&self, text: &str) -> Self {
+        Self { role: self.role, strength: self.strength, text: text.to_owned(), styled: false, whole: false }
+    }
 }
 
 /// One line: pieces side by side.
@@ -176,24 +181,60 @@ impl Line {
     }
 
     /// The line cut to `room` columns with a mark of the cut: in its middle, which keeps both ends
-    /// of a path, or at its end. A line that fits is returned as it is.
+    /// of a path, or at its end. A line that fits is returned as it is. What is kept keeps its role
+    /// and strength, piece by piece; a piece that carries its own escapes is kept as plain text,
+    /// since a cut cannot fall inside an escape.
     pub(crate) fn cut(&self, room: usize, how: Cut, glyphs: Glyphs) -> Self {
         if self.width() <= room {
             return self.clone();
         }
         let dots = glyphs.get(Glyph::Truncation);
-        let role = self.0.first().map_or(Role::Plain, |piece| piece.role);
-        let text = self.text();
         let keep = room.saturating_sub(dots.width());
         let marked = Self::new().with(Glyph::Truncation.role(), dots);
         match how {
-            Cut::End => Self::new().with(role, Slice(&text).head(keep)).then(marked),
+            Cut::End => self.head(keep).then(marked),
             Cut::Middle => {
                 let tail = keep / 2;
-                let head = keep - tail;
-                Self::new().with(role, Slice(&text).head(head)).then(marked).with(role, Slice(&text).tail(tail))
+                self.head(keep - tail).then(marked).then(self.tail(tail))
             }
         }
+    }
+
+    /// The longest start of the line that fits `room` columns, each piece in its own role.
+    fn head(&self, room: usize) -> Self {
+        let mut kept = Self::new();
+        let mut left = room;
+        for piece in &self.0 {
+            let text = piece.plain();
+            let part = Slice(&text).head(left);
+            left = left.saturating_sub(part.width());
+            if !part.is_empty() {
+                kept.0.push(piece.sliced(part));
+            }
+            if part.len() < text.len() {
+                break;
+            }
+        }
+        kept
+    }
+
+    /// The longest end of the line that fits `room` columns, each piece in its own role.
+    fn tail(&self, room: usize) -> Self {
+        let mut kept = Vec::new();
+        let mut left = room;
+        for piece in self.0.iter().rev() {
+            let text = piece.plain();
+            let part = Slice(&text).tail(left);
+            left = left.saturating_sub(part.width());
+            if !part.is_empty() {
+                kept.push(piece.sliced(part));
+            }
+            if part.len() < text.len() {
+                break;
+            }
+        }
+        kept.reverse();
+        Self(kept)
     }
 }
 
@@ -277,5 +318,51 @@ impl Doc {
             out.push('\n');
             out
         })
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn kinds(line: &Line) -> Vec<(Role, String)> {
+        line.pieces().iter().map(|piece| (piece.role, piece.text.clone())).collect()
+    }
+
+    #[test]
+    fn a_cut_counts_columns_so_a_wide_character_is_two() {
+        let line = Line::plain("日本語のテキスト");
+        assert_eq!(line.width(), 16);
+        let end = line.cut(8, Cut::End, Glyphs::Unicode);
+        assert_eq!(end.text(), "日本語…", "a character that would pass the room is left out");
+        assert!(end.width() <= 8);
+        let middle = line.cut(9, Cut::Middle, Glyphs::Unicode);
+        assert_eq!(middle.text(), "日本…スト");
+        assert_eq!(middle.width(), 9);
+        let ascii = line.cut(8, Cut::End, Glyphs::Ascii);
+        assert_eq!(ascii.text(), "日本...", "the mark is three columns in ASCII: 4 + 3");
+        assert!(ascii.width() <= 8);
+    }
+
+    #[test]
+    fn a_cut_keeps_the_role_of_each_piece_it_keeps() {
+        let line = Line::new().with(Role::Plain, "ab").with(Role::Literal, "日本語");
+        let end = line.cut(6, Cut::End, Glyphs::Unicode);
+        assert_eq!(
+            kinds(&end),
+            [(Role::Plain, "ab".to_owned()), (Role::Literal, "日".to_owned()), (Role::Quiet, "…".to_owned())]
+        );
+        let line = Line::new().with(Role::Plain, "abcdef").with(Role::Literal, "ghijkl");
+        let middle = line.cut(7, Cut::Middle, Glyphs::Unicode);
+        assert_eq!(
+            kinds(&middle),
+            [(Role::Plain, "abc".to_owned()), (Role::Quiet, "…".to_owned()), (Role::Literal, "jkl".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_line_that_fits_is_not_cut() {
+        let line = Line::new().with(Role::Plain, "日本").with(Role::Literal, "語");
+        assert_eq!(line.cut(6, Cut::Middle, Glyphs::Unicode), line);
     }
 }

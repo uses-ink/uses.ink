@@ -281,6 +281,17 @@ mod test {
     }
 
     #[test]
+    fn wide_characters_take_two_columns_when_a_line_is_wrapped() {
+        let line = Line::plain("日本語 です");
+        let widths = |first: usize| line.wrap(first, first).iter().map(Line::width).collect::<Vec<_>>();
+        assert_eq!(widths(11), [11], "6 + a space + 4 fits exactly");
+        assert_eq!(widths(10), [6, 4], "one column less breaks between the words");
+        let long = Line::plain("日本語 のテキスト です");
+        let lines: Vec<String> = long.wrap(6, 6).iter().map(Line::text).collect();
+        assert_eq!(lines, ["日本語", "のテキスト", "です"], "a word wider than the line overflows whole");
+    }
+
+    #[test]
     fn a_paragraph_breaks_between_words_and_keeps_an_atom_whole() {
         let line = Line::plain("one two three ").atom(Role::Quiet, "[default: a b]").with(Role::Plain, " tail");
         assert_eq!(text(&Paragraph::new(line, 2), 20), "  one two three\n  [default: a b]\n  tail\n");
