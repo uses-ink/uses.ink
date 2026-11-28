@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use worker::{Fetch as Outbound, Headers, Method, Request, RequestInit};
+use futures_util::StreamExt as _;
+use worker::{Fetch as Outbound, Headers, Method, Request, RequestInit, RequestRedirect, Response};
 
 use crate::{Fetch, Get, Reply};
 
@@ -40,9 +41,23 @@ impl Fetching {
             headers.set("Authorization", basic.value())?;
         }
         let mut init = RequestInit::new();
-        init.with_method(Method::Get).with_headers(headers);
+        init.with_method(Method::Get).with_headers(headers).with_redirect(RequestRedirect::Manual);
         let mut response = Outbound::Request(Request::new_with_init(&get.url, &init)?).send().await?;
-        Ok(Reply { status: response.status_code(), body: response.bytes().await? })
+        Ok(Reply { status: response.status_code(), body: Self::read(&mut response, get.most).await? })
+    }
+
+    /// The body up to one byte past `most`: what is longer is not held, and the caller refuses it.
+    async fn read(response: &mut Response, most: usize) -> worker::Result<Vec<u8>> {
+        let mut body = Vec::new();
+        let mut stream = response.stream()?;
+        while let Some(chunk) = stream.next().await {
+            body.extend_from_slice(&chunk?);
+            if body.len() > most {
+                body.truncate(most.saturating_add(1));
+                break;
+            }
+        }
+        Ok(body)
     }
 }
 

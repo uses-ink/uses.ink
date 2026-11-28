@@ -17,6 +17,7 @@ watch.workspace = true
 
 # a Worker's `fetch` exists only inside a Worker
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util.workspace = true
 worker.workspace = true
 # the control plane draws ids through rand_core 0.6, which reads getrandom 0.2: on a Worker that is crypto.getRandomValues
 getrandom = { version = "0.2", features = ["js"] }

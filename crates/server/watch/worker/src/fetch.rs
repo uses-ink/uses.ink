@@ -9,12 +9,16 @@ pub struct Get {
     pub url: String,
     /// The login to send, when the site has a credential. It redacts itself in `Debug`.
     pub basic: Option<Basic>,
+    /// The most body bytes the caller takes: a fetch reads no further than one byte past it, and
+    /// the caller refuses what is longer.
+    pub most: usize,
 }
 
 /// What came back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
-    /// The status code, after redirects.
+    /// The status code. A redirect is an answer, never followed: the login of a site is not sent
+    /// where the forge points.
     pub status: u16,
     /// The body.
     pub body: Vec<u8>,

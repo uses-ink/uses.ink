@@ -185,6 +185,7 @@ impl Case {
         assert_eq!(seen[0].url, Self::advert(url));
         assert_eq!(seen[0].basic, Some(Basic::new("ink", "tok")));
         assert_eq!(seen[1].basic, None);
+        assert_eq!(seen[0].most, Smart::<Replay>::MOST, "the reader tells the fetch how much it takes");
         assert!(!format!("{:?}", seen[0]).contains("tok"), "the login is in a request's Debug output");
     }
 

@@ -23,7 +23,7 @@ impl Tips<'_> {
     /// the same advertisement as the bytes do.
     async fn fetched(&self) -> Result<()> {
         let origin = self.env.var("SELF")?.to_string();
-        let get = Get { url: format!("{origin}/__fixture/github"), basic: None };
+        let get = Get { url: format!("{origin}/__fixture/github"), basic: None, most: 8 << 20 };
         let reply = Fetching.get(&get).await.map_err(|error| worker::Error::RustError(error.to_string()))?;
         assert_eq!(reply.status, 200);
         assert_eq!(reply.body, Forge::Github.body());

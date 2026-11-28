@@ -50,6 +50,7 @@ impl<F: Fetch> Smart<F> {
         let get = Get {
             url: format!("{}/info/refs?service=git-upload-pack", base.trim_end_matches('/')),
             basic: access.map(|access| Basic::new(access.user(), access.password())),
+            most: self.most,
         };
         let reply = self.fetch.get(&get).await.map_err(Unlisted::Fetch)?;
         if reply.status != 200 {
