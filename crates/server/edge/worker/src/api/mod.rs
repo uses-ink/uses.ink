@@ -8,6 +8,7 @@
 mod call;
 mod entry;
 mod hosting;
+mod keying;
 mod pending;
 mod pinned;
 mod reading;
@@ -16,5 +17,6 @@ mod reading;
 pub use call::Calls;
 pub use entry::{Entering, Exposed, Mailing, UnknownExpiry};
 pub use hosting::{Hosting, Unready, Vars, Wired};
+pub use keying::Keying;
 pub use pending::{Gate, Pending};
 pub use pinned::Pinned;

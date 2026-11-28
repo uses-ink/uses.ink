@@ -68,6 +68,9 @@ impl Dev {
             format!("MAIL_TOKEN:{}", Mailbox::TOKEN),
             // few enough that the test reaches the limit
             "RATE_ADDRESS:4/1h".to_owned(),
+            // three wrong approval codes close the gate for two seconds
+            "ENROL_GUESSES:3".to_owned(),
+            "ENROL_CLOSED:2s".to_owned(),
             // a key for this run only: nothing sealed under it is worth keeping
             "SEALING_KEY:6a09e667f3bcc908b2fb1366ea957d3e3adec17512775099da2f59b4e9e8b3a5".to_owned(),
         ];
@@ -205,6 +208,18 @@ pub struct Ran {
     pub code: i32,
     pub out: String,
     pub err: String,
+}
+
+impl Ran {
+    /// stdout and stderr together, for a failure message.
+    pub fn said(&self) -> String {
+        format!("{}{}", self.out, self.err)
+    }
+
+    /// The JSON document of a `--json` run: its last line.
+    pub fn json(&self) -> Value {
+        serde_json::from_str(self.out.lines().last().unwrap()).unwrap_or_else(|error| panic!("{error}: {}", self.out))
+    }
 }
 
 /// The tar of every file below `dir`, named by its path from `dir`.
@@ -435,5 +450,103 @@ impl Waiting {
             self.said.push(line);
         }
         (code, self.said.join("\n"))
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.child.kill().ok();
+        self.child.wait().ok();
+    }
+}
+
+/// A machine: `ink` with a home of its own, talking to the Worker's API.
+pub struct Laptop {
+    pub home: PathBuf,
+    pub dir: PathBuf,
+    api: String,
+    /// Variables set for every run, such as `INK_KEY_FILE`.
+    pub env: Vec<(String, String)>,
+}
+
+impl Laptop {
+    /// A machine called `name` under `root`, whose folder is `<root>/<name>-dir`.
+    pub fn new(root: &Path, name: &str, api: &str) -> Self {
+        let (home, dir) = (root.join(format!("{name}-home")), root.join(format!("{name}-dir")));
+        for folder in [&home, &dir] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        Self { home, dir, api: api.to_owned(), env: Vec::new() }
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ink"));
+        command
+            .arg("-C")
+            .arg(&self.dir)
+            .args(args)
+            .env_clear()
+            .env("HOME", &self.home)
+            .env("XDG_CONFIG_HOME", self.home.join("config"))
+            .env("INK_API", &self.api)
+            .env("INK_TIMEOUT", "30")
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .envs(self.env.iter().map(|(name, value)| (name, value)));
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Ran {
+        let out = self.command(args).output().unwrap();
+        Ran {
+            code: out.status.code().unwrap_or(-1),
+            out: String::from_utf8_lossy(&out.stdout).into_owned(),
+            err: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }
+    }
+
+    /// Runs `ink <args>` to its end, again while the nonce object of the Worker is still quiet.
+    pub fn ink(&self, args: &[&str]) -> Ran {
+        let mut ran = self.run(args);
+        for _ in 0..40 {
+            if !ran.said().contains("auth.server.restarting") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            ran = self.run(args);
+        }
+        ran
+    }
+
+    /// Starts `ink <args>` and leaves it running, with its output read line by line.
+    pub fn start(&self, args: &[&str]) -> Waiting {
+        let child =
+            self.command(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        Waiting::new(child)
+    }
+
+    /// Writes `text` to `name` in this machine's folder.
+    pub fn write(&self, name: &str, text: &str) {
+        let path = self.dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    /// Starts `ink <args>`, which asks for a key, and has `person` approve it by its code after
+    /// comparing the fingerprint. Returns what the command came to.
+    pub fn approved(&self, person: &mut Browser<'_>, args: &[&str]) -> (i32, String) {
+        let mut waiting = self.start(args);
+        let line = waiting.until("fingerprint");
+        let fingerprint = line.split_whitespace().last().unwrap().to_owned();
+        let asked = waiting.until("/v1/approve/");
+        let code = asked.split("/v1/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+        let path = format!("/v1/approve/{code}");
+        let seen = person.send(("GET", &path), "");
+        assert_eq!(seen.status, 200, "{}", seen.text());
+        assert_eq!(seen.json()["fingerprint"], fingerprint, "the screens show the same fingerprint");
+        let wrong = person.send(("POST", &path), &serde_json::json!({ "fingerprint": "AAAA-AAAA-AA" }).to_string());
+        assert_eq!(wrong.status, 409, "approving a key whose fingerprint was not compared: {}", wrong.text());
+        let right = person.send(("POST", &path), &serde_json::json!({ "fingerprint": fingerprint }).to_string());
+        assert_eq!(right.status, 200, "{}", right.text());
+        waiting.finish()
     }
 }

@@ -7,12 +7,11 @@ use std::fmt;
 
 use authority_forge::Limits as Forges;
 use clock::{Clock, Draw};
-use control::keys::Settings;
 use control::{AccountKind, Control, Id, NewAccount, Origin, Ports, Refusal};
 use db::Db;
 use edge_api::view::Problem;
 use edge_api::{
-    Answers, Api, Closing, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing,
+    Answers, Api, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing,
     Status, Window,
 };
 use edge_control::Settings as Lookup;
@@ -21,6 +20,7 @@ use sig::Audience;
 use watch::Previews;
 
 use crate::api::entry::Entering;
+use crate::api::keying::Keying;
 use crate::api::reading::Reading;
 use crate::api::{Gate, Pinned};
 
@@ -84,6 +84,7 @@ pub struct Hosting {
     window: Window,
     lookup: Lookup,
     entering: Entering,
+    keying: Keying,
 }
 
 impl Hosting {
@@ -95,7 +96,7 @@ impl Hosting {
     /// (what signatures are made for, `API_HOST` when it is not set), `OPERATOR_KEYS` (the text of
     /// the operator's keys file), and the limits `API_BODY`, `UPLOAD_BYTES`, `UPLOAD_FILES`,
     /// `UPLOAD_FILE`, `UPLOAD_TREE`, `UPLOAD_PART` and `EXPORT_BYTES`, and `AUTH_SKEW` (the seconds a signature may be off by),
-    /// and the variables of the door and its mail, which `Entering` lists.
+    /// and the variables of the door and its mail, which `Entering` lists, and of keys, which `Keying` lists.
     pub fn read(vars: &impl Vars) -> Result<Self, Unready> {
         let reading = Reading(vars);
         let site = reading.text("ORIGIN")?;
@@ -109,7 +110,8 @@ impl Hosting {
         let window = Self::skew(vars)?;
         let lookup = Self::lookup_of(&reading)?;
         let entering = Entering::read(&reading, &site, &api)?;
-        Ok(Self { origin, api, audience, operators, limits, window, lookup, entering })
+        let keying = Keying::read(&reading)?;
+        Ok(Self { origin, api, audience, operators, limits, window, lookup, entering, keying })
     }
 
     /// The lookup of the serve path: `LOOKUP_TTL` seconds a live deploy is remembered (ten when it
@@ -174,6 +176,11 @@ impl Hosting {
         self.limits
     }
 
+    /// What keys and their enrolment are set by.
+    pub const fn keying(&self) -> &Keying {
+        &self.keying
+    }
+
     /// What signing in is set by, and where its mail goes.
     pub const fn entering(&self) -> &Entering {
         &self.entering
@@ -197,7 +204,7 @@ impl Hosting {
         let (ports, db) = stores;
         let owner: Id<AccountKind> = Id::from_bytes(Self::OWNER);
         let control = || Control::new(ports.clone(), self.origin.clone());
-        let enrol = Enrol::new(db.clone(), Settings::default(), Closing::default());
+        let enrol = Enrol::new(db.clone(), self.keying.settings(), self.keying.closing());
         let mut signing = Signing::new(self.audience, owner);
         signing.window = self.window;
         // the nonce store outlives an isolate and keeps the barrier of the boot rule itself
@@ -206,6 +213,8 @@ impl Hosting {
                 .booted(Timestamp::UNIX_EPOCH);
         let enrol_door = enrol.clone();
         let api = Api::new(control(), (signatures, enrol), clocks.clone(), self.limits);
+        let api = self.keying.reports().into_iter().fold(api, Api::with_reports);
+        let api = self.keying.enrolments().into_iter().fold(api, Api::with_enrolments);
         let hooks = Hooks::new(control(), nonces.1, clocks.clone(), (Forges::default(), Previews::DEFAULT));
         let door = Door::new(self.entering.entry(db.clone()), clocks.clone(), enrol_door, self.entering.config())
             .with_roster(control::Roster::new(db));

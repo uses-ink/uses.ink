@@ -23,7 +23,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use hostrig::{Browser, Dev, Mailbox, Ran, Told, Wire, tarred};
+use hostrig::{Browser, Dev, Got, Laptop, Mailbox, Ran, Told, Wire, tarred};
 use serde_json::{Value, json};
 use sig::{Seed, Signer};
 
@@ -257,6 +257,83 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert_eq!(other.send(("GET", "/v1/session"), "").status, 401);
     assert_eq!(mailbox.until(4).len(), 4, "every accepted ask sent one message");
     said.push("e2e sign-in: 4 messages, sessions listed, revoked and ended, the fifth ask refused with 429".to_owned());
+
+    // a person approves a machine's key: the operator's key and a device key are two accounts
+    let sign_in = |address: &str| {
+        let seen = mailbox.taken().len();
+        let mut person = Browser::new(&wire, &audience);
+        let body = json!({ "address": address }).to_string();
+        assert_eq!(person.send(("POST", "/v1/login"), &body).status, 202);
+        let token = Mailbox::token(&mailbox.until(seen + 1)[seen]);
+        assert_eq!(person.send(("POST", &format!("/v1/login/{token}")), "").status, 200);
+        person
+    };
+    let mut owner = sign_in("owner@example.test");
+    let laptop = Laptop::new(&root, "laptop", &api);
+    let nobody = laptop.ink(&["whoami"]);
+    assert_eq!(nobody.code, 3, "no key yet: {}", nobody.said());
+    let enrolling = std::time::Instant::now();
+    let (code, text) = laptop.approved(&mut owner, &["login", "--label", "laptop", "--poll", "1", "--wait", "60"]);
+    assert_eq!(code, 0, "{text}\n{}", dev.said());
+    assert!(text.contains("enrolled"), "{text}");
+    assert!(!text.contains("ink-ed25519-1:"), "the private key was printed: {text}");
+    said.push(format!("e2e a device key was asked, compared, approved and enrolled in {} ms", enrolling.elapsed().as_millis()));
+    let who = laptop.ink(&["whoami", "--json"]);
+    assert_eq!((who.code, who.json()["label"].clone()), (0, json!("laptop")), "{}", who.said());
+    let keys = laptop.ink(&["key", "list", "--json"]);
+    assert_eq!(keys.code, 0, "{}", keys.said());
+    assert_eq!(keys.json()["keys"].as_array().unwrap().len(), 1, "{}", keys.out);
+    // the person's account is not the operator's: the sites of one are not the sites of the other
+    let init = laptop.ink(&["init", "--handle", "garden", "--json"]);
+    assert_eq!(init.code, 0, "{}\n{}", init.said(), dev.said());
+    let theirs = init.json()["site"].as_str().unwrap().to_owned();
+    let listed = wire.send(&audience, ("GET", "/v1/sites"), (&[("Authorization", &sign("GET", "/v1/sites", b""))], b""));
+    assert_eq!(listed.status, 200, "{}", listed.text());
+    assert!(listed.text().contains("diary") && !listed.text().contains("garden"), "{}", listed.text());
+    let own = laptop.ink(&["key", "list", "--json"]).json();
+    assert_eq!(own["keys"].as_array().unwrap().len(), 1, "the person's account holds its own key alone: {own}");
+    // the operator's key is no approver: it signs requests, it has no session
+    let ask = json!({ "key": Signer::from_seed(&Seed::new([43; 32])).public().to_string(), "label": "tablet", "purpose": "device" });
+    let asked = wire.send(&audience, ("POST", "/v1/enrol"), (&[], ask.to_string().as_bytes()));
+    assert_eq!(asked.status, 201, "{}", asked.text());
+    let waiting = format!("/v1/approve/{}", asked.json()["user_code"].as_str().unwrap());
+    let by_key = wire.send(&audience, ("GET", &waiting), (&[("Authorization", &sign("GET", &waiting, b""))], b""));
+    assert_eq!(by_key.status, 401, "{}", by_key.text());
+    let nobody = Browser::new(&wire, &audience).send(("GET", &waiting), "");
+    assert_eq!(nobody.status, 401, "{}", nobody.text());
+    // a deploy key for the one site, made by the laptop and approved by the person
+    let keyfile = root.join("ci.key");
+    let key = keyfile.to_str().unwrap();
+    let (code, text) = laptop.approved(
+        &mut owner,
+        &["key", "add", "--site", &theirs, "--label", "ci", "--out", key, "--poll", "1", "--wait", "30"],
+    );
+    assert_eq!(code, 0, "{text}");
+    let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&keyfile).unwrap().permissions());
+    assert_eq!(mode & 0o077, 0, "the private key is readable by its owner alone");
+    let mut ci = Laptop::new(&root, "ci", &api);
+    ci.env.push(("INK_KEY_FILE".to_owned(), key.to_owned()));
+    assert_eq!(ci.ink(&["whoami"]).code, 0, "a deploy key signs");
+    let refused = ci.ink(&["key", "add", "--label", "more", "--poll", "1", "--wait", "5"]);
+    assert_ne!(refused.code, 0, "a deploy key may deploy and may not make a key: {}", refused.said());
+    // revoking the key ends it at once
+    let listed = laptop.ink(&["key", "list", "--json"]).json();
+    let deploy = listed["keys"].as_array().unwrap().iter().find(|row| row["label"] == "ci").unwrap().clone();
+    let revoked = laptop.ink(&["key", "revoke", deploy["fingerprint"].as_str().unwrap()]);
+    assert_eq!(revoked.code, 0, "{}", revoked.said());
+    assert_eq!(ci.ink(&["whoami"]).code, 3, "a revoked key is a sign-in error");
+    // guessing codes closes the gate for a while, for everyone
+    let held = ["AAAA-AAAA", "BBBB-BBBB", "CCCC-CCCC"].map(|code| owner.send(("GET", &format!("/v1/approve/{code}")), ""));
+    assert!(held.iter().all(|got| got.status == 404), "{:?}", held.iter().map(Got::text).collect::<Vec<_>>());
+    let closed = owner.send(("GET", "/v1/approve/DDDD-DDDD"), "");
+    assert_eq!((closed.status, closed.json()["problem"].clone()), (429, json!("auth.enrolment.limited")), "{}", closed.text());
+    std::thread::sleep(Duration::from_millis(2500));
+    assert_eq!(owner.send(("GET", &waiting), "").status, 200, "the gate opens again");
+    // logout: the key revokes itself and the machine forgets it
+    let out = laptop.ink(&["logout", "--json"]);
+    assert_eq!(out.code, 0, "{}", out.said());
+    assert_eq!(laptop.ink(&["whoami"]).code, 3);
+    said.push("e2e approval: keys listed and revoked, the operator and a device are two accounts, the gate closed on guesses".to_owned());
 
     for line in &said {
         writeln!(std::io::stdout(), "{line}").unwrap();
