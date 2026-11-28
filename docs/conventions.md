@@ -350,6 +350,8 @@ a doc comment.
   test.
 - Expensive setup is done once and cached under `target/`, since nextest runs each test in its
   own process. Dependencies build optimized in the dev profile; our crates keep debug assertions.
+- A crate with six or more integration test files links them as one binary, `tests/all.rs`, which names each file as a module
+  (decision 0350). A new file under `tests/` is a `mod` there, and a test fails when it is not.
 - Test behaviour through the public API; a crate does not expose internals to make a test easier.
 - Tests may `unwrap`.
 
