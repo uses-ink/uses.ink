@@ -14,10 +14,15 @@ pub enum Unwired {
         /// What it was.
         scheme: String,
     },
+    /// The address names no host.
+    Hostless {
+        /// What it was.
+        url: String,
+    },
     /// The address names a host the operator did not list. A server never sends a call to a name a
     /// stranger chose.
     Unlisted {
-        /// The host, or nothing for an address with none.
+        /// The host.
         host: String,
     },
     /// The call was sent and got no answer.
@@ -28,6 +33,7 @@ impl fmt::Display for Unwired {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Scheme { scheme } => write!(out, "a forge call goes over https, not `{scheme}`"),
+            Self::Hostless { url } => write!(out, "`{url}` names no host"),
             Self::Unlisted { host } => write!(out, "`{host}` is not a host the operator listed for forge calls"),
             Self::Fetch(_) => out.write_str("the forge did not answer"),
         }
@@ -38,7 +44,7 @@ impl std::error::Error for Unwired {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Fetch(source) => Some(source),
-            Self::Scheme { .. } | Self::Unlisted { .. } => None,
+            Self::Scheme { .. } | Self::Hostless { .. } | Self::Unlisted { .. } => None,
         }
     }
 }
@@ -73,7 +79,7 @@ impl Transport for Wire {
         if url.scheme() != "https" {
             return Err(Unwired::Scheme { scheme: url.scheme().to_owned() });
         }
-        let name = url.host_str().unwrap_or_default();
+        let name = url.host_str().ok_or_else(|| Unwired::Hostless { url: url.to_string() })?;
         if !self.listed(name) {
             return Err(Unwired::Unlisted { host: name.to_owned() });
         }

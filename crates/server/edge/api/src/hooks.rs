@@ -18,6 +18,7 @@ use authority_repo::Forge;
 use clock::{Clock, Draw};
 use control::{Control, Ports};
 use jiff::Timestamp;
+use logging::Field as _;
 use serde::Serialize;
 use sig::{KeyId, Nonce};
 use watch::{Head, HeadError, Outcome, Previews, Pushed, Watch};
@@ -137,7 +138,28 @@ impl<P: Ports> Declined<P> {
             _ => {}
         }
         let problem = Problem { problem: self.code(), message: self.message(), causes: Vec::new(), fields };
-        Reply::new(self.status(), Media::Json, serde_json::to_vec(&problem).unwrap_or_default())
+        Reply::new(self.status(), Media::Json, Body::of(&problem))
+    }
+}
+
+/// The JSON of an answer.
+struct Body;
+
+impl Body {
+    /// What an answer that cannot be encoded says instead: the encoding of these types cannot fail,
+    /// so this is the report of a bug, not a case.
+    const BROKEN: &'static [u8] = br#"{"problem":"control","message":"the answer could not be encoded"}"#;
+
+    /// `answer` as JSON, or [`Body::BROKEN`] with the error logged.
+    fn of(answer: &impl Serialize) -> Vec<u8> {
+        serde_json::to_vec(answer).unwrap_or_else(|error| {
+            logging::error!(
+                name: logging::event::HOOK_RECEIVED,
+                outcome = "unencoded",
+                error = logging::Failure(&error).field(),
+            );
+            Self::BROKEN.to_vec()
+        })
     }
 }
 
@@ -150,9 +172,8 @@ impl Digest {
     const NONCE: &'static str = "uses.ink 2026-11-28 webhook delivery v1";
 
     fn of(context: &str, text: &str) -> [u8; 16] {
-        let derived = blake3::derive_key(context, text.as_bytes());
         let mut bytes = [0_u8; 16];
-        bytes.copy_from_slice(derived.get(..16).unwrap_or_default());
+        blake3::Hasher::new_derive_key(context).update(text.as_bytes()).finalize_xof().fill(&mut bytes);
         bytes
     }
 }
@@ -241,8 +262,9 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
         let plain = self.control.hook_secret(&claim).await.map_err(Declined::Control)?;
         let secret = Secret::new(plain.expose().to_vec());
         let now = self.clocks.0.now();
-        let received =
-            self.verify(forge, (&repo, secret), (&headers, body, now)).map_err(|refused| Self::masked(forge, refused))?;
+        let received = self
+            .verify(forge, (&repo, secret), (&headers, body, now))
+            .map_err(|refused| Self::masked(forge, refused))?;
         self.remember(forge, (&repo, &headers), now).await?;
         let told = match received {
             Received::Ignored(ignored) => Told { outcome: "ignored", build: None, why: Some(ignored.to_string()) },
@@ -300,7 +322,7 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Answers for Hooks<P, N, K
             Ok((forge, told)) => {
                 let status = if told.outcome == "failed" { Status::Internal } else { Status::Accepted };
                 logging::info!(name: logging::event::HOOK_RECEIVED, forge = forge.name(), outcome = told.outcome);
-                Reply::new(status, Media::Json, serde_json::to_vec(&told).unwrap_or_default())
+                Reply::new(status, Media::Json, Body::of(&told))
             }
             Err(declined) => {
                 logging::warn!(name: logging::event::HOOK_RECEIVED, outcome = "refused", code = declined.code());
