@@ -9,7 +9,6 @@ use freehand::mark::Swatch;
 use freehand::{Centreline, Ellipse, Hand, Highlighter, Mark, Mulberry, Path, Pencil, Point, Seed};
 use serde::Deserialize;
 use token::Colour;
-use unspliced::{Render, html};
 
 use crate::Task;
 use crate::error::{Error, Flaw};
@@ -102,6 +101,89 @@ struct Drawing {
     fill: Vec<Fill>,
     #[serde(default)]
     stroke: Vec<Stroke>,
+    /// Words written in the pen's face over the drawing.
+    #[serde(default)]
+    text: Vec<Caption>,
+}
+
+/// A face a drawing carries inside its file, cut down to the letters its words use: a drawing
+/// shown as an image cannot reach the page's fonts, so it brings its own.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Face {
+    Regular,
+    Bold,
+}
+
+impl Face {
+    /// The subset, cut from the page's Gaegu with `python3 -m fontTools.subset` (see `glyphs`).
+    const fn bytes(self) -> &'static [u8] {
+        match self {
+            Self::Regular => include_bytes!("../../../../brand/fonts/gaegu-regular-subset.ttf"),
+            Self::Bold => include_bytes!("../../../../brand/fonts/gaegu-bold-subset.ttf"),
+        }
+    }
+
+    /// The letters the subset holds: the text it was cut with.
+    const fn glyphs(self) -> &'static str {
+        match self {
+            Self::Regular => "README.md, notes/vault you.uses.ink",
+            Self::Bold => "bye!",
+        }
+    }
+
+    /// The CSS weight of the face.
+    const fn weight(self) -> u16 {
+        match self {
+            Self::Regular => 400,
+            Self::Bold => 700,
+        }
+    }
+}
+
+impl fmt::Display for Face {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(match self {
+            Self::Regular => "regular",
+            Self::Bold => "bold",
+        })
+    }
+}
+
+/// Bytes as the base64 of a `data:` URL.
+struct Base64<'a>(&'a [u8]);
+
+impl fmt::Display for Base64<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        for chunk in self.0.chunks(3) {
+            let word = chunk.iter().enumerate().fold(0u32, |word, (n, byte)| word | (u32::from(*byte) << (16 - 8 * n)));
+            for n in 0..4 {
+                if n <= chunk.len() {
+                    let digit = DIGITS.get(((word >> (18 - 6 * n)) & 63) as usize).copied().unwrap_or(b'=');
+                    write!(out, "{}", char::from(digit))?;
+                } else {
+                    out.write_str("=")?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Words at a place of a drawing, in a face, in a paint-box colour.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Caption {
+    /// Where the baseline starts.
+    at: Xy,
+    /// The size in pixels of the drawing.
+    size: f64,
+    face: Face,
+    colour: String,
+    /// The tracking in thousandths of an em, as the page's text has it (`-45` is `-.045em`).
+    tracking: i32,
+    say: String,
 }
 
 /// How a drawing draws itself in: its strokes one after another, then its fills, in steps.
@@ -284,9 +366,25 @@ impl From<&Oval> for Ellipse {
 /// What is wrong with the figure.
 #[derive(Debug)]
 pub(crate) enum Problem {
-    Polygon { drawing: String, name: String },
-    Colour { drawing: String, name: String },
-    Ring { drawing: String, points: u32 },
+    Polygon {
+        drawing: String,
+        name: String,
+    },
+    Colour {
+        drawing: String,
+        name: String,
+    },
+    Ring {
+        drawing: String,
+        points: u32,
+    },
+    /// A caption holds a letter its face's subset does not have, so a browser would draw it in
+    /// another face.
+    Glyph {
+        drawing: String,
+        face: Face,
+        letter: char,
+    },
 }
 
 impl fmt::Display for Problem {
@@ -298,6 +396,10 @@ impl fmt::Display for Problem {
                 write!(out, "{drawing}: {unknown}")
             }
             Self::Ring { drawing, points } => write!(out, "{drawing}: a ring of {points} points is too small to split"),
+            Self::Glyph { drawing, face, letter } => write!(
+                out,
+                "{drawing}: the {face} subset has no `{letter}`; add it to `Face::glyphs` and cut the subset again (brand/fonts)"
+            ),
         }
     }
 }
@@ -399,7 +501,21 @@ impl Sheet<'_> {
                 });
             }
         }
-        Ok(Picture { size: drawing.size, stretch: drawing.stretch, reveal: drawing.reveal, fills, strokes })
+        let mut words = Vec::new();
+        for caption in &drawing.text {
+            if let Some(letter) = caption.say.chars().find(|letter| !caption.face.glyphs().contains(*letter)) {
+                return Err(Problem::Glyph { drawing: drawing.name.clone(), face: caption.face, letter });
+            }
+            words.push(Words {
+                at: caption.at.into(),
+                size: caption.size,
+                face: caption.face,
+                colour: self.colour(&caption.colour)?,
+                tracking: caption.tracking,
+                say: caption.say.clone(),
+            });
+        }
+        Ok(Picture { size: drawing.size, stretch: drawing.stretch, reveal: drawing.reveal, fills, strokes, words })
     }
 }
 
@@ -457,9 +573,60 @@ struct Picture {
     reveal: Option<Reveal>,
     fills: Vec<Painted>,
     strokes: Vec<Painted>,
+    words: Vec<Words>,
+}
+
+/// A caption resolved: its colour is a value and its letters are in its subset.
+struct Words {
+    at: Point,
+    size: f64,
+    face: Face,
+    colour: Colour,
+    tracking: i32,
+    say: String,
+}
+
+impl Words {
+    /// The `@font-face` rule that brings the face.
+    fn rule(face: Face) -> String {
+        format!(
+            r#"@font-face{{font-family:"Gaegu";font-weight:{};src:url(data:font/ttf;base64,{}) format("truetype")}}"#,
+            face.weight(),
+            Base64(face.bytes())
+        )
+    }
+}
+
+impl fmt::Display for Words {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            out,
+            r#"<text x="{}" y="{}" font-family="Gaegu" font-weight="{}" font-size="{}" letter-spacing="{}em" word-spacing="-0.16em" fill="{}">{}</text>"#,
+            self.at.x,
+            self.at.y,
+            self.face.weight(),
+            self.size,
+            f64::from(self.tracking) / 1000.0,
+            self.colour.rgb(),
+            self.say
+        )
+    }
 }
 
 impl Picture {
+    /// The `<style>` of the faces the words use, and the words, to follow the drawing.
+    fn lettering(&self) -> (String, String) {
+        let mut faces: Vec<Face> = Vec::new();
+        for words in &self.words {
+            if !faces.iter().any(|face| face.weight() == words.face.weight()) {
+                faces.push(words.face);
+            }
+        }
+        let rules: String = faces.into_iter().map(Words::rule).collect::<Vec<String>>().concat();
+        let style = if rules.is_empty() { String::new() } else { format!("<style>{rules}</style>") };
+        (style, self.words.iter().map(ToString::to_string).collect::<Vec<String>>().concat())
+    }
+
     /// The style of a drawing that draws itself in: each stroke revealed along its centreline in
     /// four steps, each fill swiped in from the left in five, in the order of the drawing. All of
     /// it is inside the rule for `no-preference`, so the masks show the finished drawing to a
@@ -523,8 +690,9 @@ impl Picture {
             })
             .collect::<Vec<String>>()
             .concat();
+        let (faces, words) = self.lettering();
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}" width="{w}" height="{h}"{fit}><style>{}</style><defs>{}</defs>{fills}{strokes}</svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}" width="{w}" height="{h}"{fit}><style>{}</style>{faces}<defs>{}</defs>{fills}{strokes}{words}</svg>"#,
             self.size.view(),
             self.style(reveal),
             self.masks()
@@ -538,21 +706,23 @@ impl fmt::Display for Picture {
             return writeln!(out, "{}", self.moving(reveal));
         }
         let Size([w, h]) = self.size;
-        let (fills, strokes) = (Painted::shown(&self.fills), Painted::shown(&self.strokes));
-        let page = html! {
-            @if self.stretch {
-                svg xmlns viewBox=(self.size.view()) width=(w) height=(h) preserveAspectRatio="none" {
-                    @for (d, colour) in &fills { path d=(*d) fill=(colour.as_str()); }
-                    @for (d, colour) in &strokes { path d=(*d) fill=(colour.as_str()) shape-rendering="crispEdges"; }
-                }
-            } @else {
-                svg xmlns viewBox=(self.size.view()) width=(w) height=(h) {
-                    @for (d, colour) in &fills { path d=(*d) fill=(colour.as_str()); }
-                    @for (d, colour) in &strokes { path d=(*d) fill=(colour.as_str()) shape-rendering="crispEdges"; }
-                }
-            }
-        };
-        writeln!(out, "{}", page.html())
+        let fit = if self.stretch { r#" preserveAspectRatio="none""# } else { "" };
+        let fills: String = Painted::shown(&self.fills)
+            .iter()
+            .map(|(d, colour)| format!(r#"<path d="{d}" fill="{colour}"/>"#))
+            .collect::<Vec<String>>()
+            .concat();
+        let strokes: String = Painted::shown(&self.strokes)
+            .iter()
+            .map(|(d, colour)| format!(r#"<path d="{d}" fill="{colour}" shape-rendering="crispEdges"/>"#))
+            .collect::<Vec<String>>()
+            .concat();
+        let (faces, words) = self.lettering();
+        writeln!(
+            out,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}" width="{w}" height="{h}"{fit}>{faces}{fills}{strokes}{words}</svg>"#,
+            self.size.view()
+        )
     }
 }
 

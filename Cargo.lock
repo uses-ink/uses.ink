@@ -8340,7 +8340,6 @@ dependencies = [
  "serde_json",
  "syn 3.0.10",
  "toml",
- "unspliced",
  "uses-ink-token",
  "wit-component 0.263.0",
 ]

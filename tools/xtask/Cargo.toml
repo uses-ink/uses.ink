@@ -9,7 +9,6 @@ publish = false
 [dependencies]
 freehand.workspace = true
 token.workspace = true
-unspliced.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml = { workspace = true, features = ["preserve_order"] }
