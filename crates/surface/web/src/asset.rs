@@ -113,6 +113,8 @@ pub enum Asset {
     Tokens,
     /// The brand mark.
     Mark,
+    /// The little guy waving a flag, for the hello of the site page.
+    Flag,
     /// A box, four crossing pencil strokes.
     Outline(Wobble),
     /// A small box, for a tab, a button or a field.
@@ -129,12 +131,13 @@ pub enum Asset {
 
 impl Asset {
     /// Every asset, so a page can name them all and a test can ask each.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Tokens,
         Self::Regular,
         Self::Bold,
         Self::Mono,
         Self::Mark,
+        Self::Flag,
         Self::Outline(Wobble::First),
         Self::Outline(Wobble::Second),
         Self::Outline(Wobble::Third),
@@ -178,6 +181,7 @@ impl Asset {
             Self::Bold => "/gaegu-bold.woff2",
             Self::Mono => "/monaspace-radon.woff2",
             Self::Mark => "/mark.svg",
+            Self::Flag => "/flag.svg",
             Self::Outline(Wobble::First) => "/outline-1.svg",
             Self::Outline(Wobble::Second) => "/outline-2.svg",
             Self::Outline(Wobble::Third) => "/outline-3.svg",
@@ -212,6 +216,7 @@ impl Asset {
             Self::Bold => Cow::Borrowed(include_bytes!("../assets/gaegu-bold.woff2")),
             Self::Mono => Cow::Borrowed(include_bytes!("../assets/monaspace-radon.woff2")),
             Self::Mark => Cow::Borrowed(include_bytes!("../../../../brand/mark.svg")),
+            Self::Flag => Cow::Borrowed(include_bytes!("../../../../brand/flag.svg")),
             Self::Outline(wobble) => {
                 static DRAWN: [OnceLock<Vec<u8>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
                 Self::kept(DRAWN.get(usize::from(wobble.number().saturating_sub(1))), || Sketch::outline(wobble))

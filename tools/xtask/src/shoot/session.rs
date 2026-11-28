@@ -195,6 +195,10 @@ impl Session {
             page("landing", "index.html").boxed(),
             page("reader", "reader/index.html"),
             page("post", "reader/post.html"),
+            page("dash-site", "dashboard/site.html").settled(3000).boxed(),
+            page("dash-understood", "dashboard/understood.html").settled(3000),
+            page("dash-deploys", "dashboard/deploys.html").settled(3000),
+            page("dash-settings", "dashboard/settings.html").settled(3000),
         ];
         self.finish(report, shots, Some(Static { root: from, port }))
     }

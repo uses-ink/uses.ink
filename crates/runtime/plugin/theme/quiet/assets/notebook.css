@@ -203,7 +203,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .hand-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-content: center; align-items: center; min-height: min(620px, calc(100svh - 110px)); padding: 53px 61px 45px; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; }
 .hand-hero > * { grid-column: 1; }
 .hand-hero h1 { max-width: 9ch; font: 700 clamp(3.5rem, 7.4vw, 6.75rem) / .92 var(--face-hand); letter-spacing: -.005em; word-spacing: -.18em; text-wrap: balance; }
-.hand-hero h1 + p { margin-top: 22px; max-width: 409px; font-size: 1.5rem; line-height: 1.35; }
+.hand-hero h1 + p { margin-top: 22px; max-width: 420px; font-size: 1.5rem; line-height: 1.35; }
 .hand-hero > p:has(> img) { grid-column: 2; grid-row: 1 / span 4; display: grid; align-items: center; justify-items: start; align-self: stretch; }
 /* the drawing is 580 wide where the mock's is 560 and lets its sparkles hang out, so it is 580/560 of the mock's width */
 .hand-hero > p:has(> img) img { width: calc(100% * 580 / 560); max-width: calc(600px * 580 / 560); height: auto; }
@@ -211,7 +211,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 /* the address field and the yellow button: the one thing to click */
 .hand-ask { display: grid; grid-template-columns: 1fr auto; gap: 16px; max-width: 600px; margin-top: 34px; }
 .hand-field { display: block; height: 62px; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; }
-.hand-field input { display: block; width: 100%; height: 100%; padding: 0 15px; border: 0; background: transparent; color: var(--ink); font: 400 1.25rem/1 var(--face-hand); }
+.hand-field input { display: block; width: calc(100% + 6px); height: calc(100% + 6px); margin: -3px; padding: 0 15px; border: 0; background: transparent; color: var(--ink); font: 400 1.25rem/1 var(--face-hand); }
 .hand-field input:focus { outline: none; }
 .hand-field:has(input:focus-visible) { outline: 3px dashed var(--accent); outline-offset: 7px; border-radius: 6px; }
 .hand-field input::placeholder { color: var(--muted); opacity: 1; }
@@ -246,7 +246,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 /* the sources: a picture, a name, a line, a red note */
 .hand-panel ul:has(> li > strong) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; gap: 56px; margin-top: 40px; }
 .hand-panel ul:has(> li > strong) > li { display: block; text-align: left; font-size: 1.4375rem; }
-.hand-panel ul:has(> li > strong) code { font-size: .82em; }
+.hand-panel ul:has(> li > strong) code { font: 400 .78em/1 ui-monospace, monospace; }
 .hand-panel ul:has(> li > strong) > li > img { display: block; }
 .hand-panel li > img:first-child { width: 180px; margin-left: -8px; }
 .hand-panel li > strong { display: block; margin: 14px 0 10px; font: 700 2.375rem/1 var(--face-hand); letter-spacing: -.05em; word-spacing: -.14em; }
@@ -258,7 +258,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .hand-panel:has(> .quiet-callout) > h2 { grid-row: 2; }
 .hand-panel:has(> .quiet-callout) > ul { grid-row: 3; }
 .hand-panel:has(> .quiet-callout) > .quiet-callout { grid-column: 2; grid-row: 1 / span 4; }
-.hand-panel .quiet-task { display: flex; align-items: center; gap: 16px; padding: 0; background: none; }
+.hand-panel .quiet-task { text-wrap: wrap; hyphens: manual; display: flex; align-items: center; gap: 16px; padding: 0; background: none; }
 .hand-panel .quiet-task + .quiet-task { margin-top: 18px; }
 .hand-panel .quiet-task::before { content: ""; flex: none; width: 34px; height: 34px; margin-inline: -2px; background: url(/marks/tick.svg) center / contain no-repeat; }
 .hand-panel .quiet-task input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -276,7 +276,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 /* a guess you can pin: a sticky note with the one thing to write */
 .hand-panel blockquote { grid-column: 1 / -1; width: max-content; max-width: 100%; margin: 56px 0 0 auto; padding: 20px 26px 18px; border: 0; rotate: -1.6deg; isolation: isolate; font: 700 1.375rem/1.15 var(--face-hand); font-style: normal; }
 .hand-panel blockquote { --patch: var(--bucket-2); }
-.hand-panel blockquote pre { margin: 10px 0 0; padding: 0; border: 0; border-image: none; background: none; }
+.hand-panel blockquote pre { --code-comment: var(--ink); margin: 10px 0 0; padding: 0; border: 0; border-image: none; background: none; }
 .hand-panel blockquote pre { font-size: 1.4375rem; line-height: 1.4; }
 .hand-panel blockquote code { font-size: 1rem; line-height: 1.5; }
 
@@ -306,9 +306,9 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .hand-panel:not(.hand-hero) > .hand-ask + p { margin: 22px 0 -22px; height: 0; max-width: 44ch; color: var(--muted); font-size: 1.25rem; }
 
 @media (max-width: 920px) {
-  .hand-show .quiet-page:not(.quiet-wide) { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
-  .hand-show .quiet-head { padding-bottom: 0; }
-  .hand-nav { grid-column: 1; grid-row: 2; justify-self: start; margin-block: 0 14px; }
+  .hand-show .quiet-page:not(.quiet-wide) { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .hand-show .quiet-head { padding-bottom: 4px; }
+  .hand-nav { grid-column: 1; grid-row: 2; justify-self: start; margin-block: 0 18px; }
   .hand-nav p { gap: 18px; font-size: 1.25rem; }
   .hand-hero { grid-template-columns: minmax(0, 1fr); padding: 33px 19px 29px; min-height: 0; }
   .hand-hero > p:has(> img) { grid-column: 1; grid-row: auto; margin-top: 40px; }
@@ -337,7 +337,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
   .hand-panel li > p:not(:first-child), .hand-panel li > pre { grid-column: 1; }
   .hand-panel li > p > img { width: 120px; }
   .hand-panel li > pre { display: block; max-width: 100%; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .hand-end p + p { gap: 18px; }
+  .hand-end p + p { gap: 18px; font-size: 1.25rem; }
 }
 
 /* the marks of the landing are drawn in once, as the page loads, in steps: a stroke wiped in from where the pen starts, a tick

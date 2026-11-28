@@ -311,7 +311,7 @@ reason = "one file per layout rule"
 # The areas of the front matter are free labels (a lowercase slug), not a list here: they follow the
 # work, and a typo shows in the index.
 [decisions]
-ceiling = 299
+ceiling = 319
 home = "../history/review-fixes.md"
 
 [[decisions.reserved]]
@@ -446,6 +446,11 @@ reason = "kept for decisions in flight on other branches; the hosted builds took
 first = "0284"
 last = "0289"
 reason = "kept for decisions in flight on other branches; the painted look took 0290"
+
+[[decisions.gap]]
+first = "0291"
+last = "0309"
+reason = "kept for decisions in flight on other branches; the mock finish took 0310"
 
 # The docs checks. A block of prose with a word of `planned` (any case) names what is not built,
 # so the paths in it need not exist.

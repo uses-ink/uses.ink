@@ -184,7 +184,7 @@ impl Site {
                 },
             }
             div.look::HELLO {
-                img src=(Url::new(Asset::Mark.path())) alt="" width=110 height=110;
+                img src=(Url::new(Asset::Flag.path())) alt="" width=110 height=138;
                 div {
                     p.look::BIG { (big) }
                     @if self.serving.pointer().is_some() { p { "Serving " (Outside(address)) } } @else { p { "Nothing is published at " (Outside(address)) " yet." } }

@@ -214,7 +214,7 @@ farm wait <id>
 | --- | --- |
 | `site` | `landing/` and `docs/` (home, `cli`, the decisions index, decision 0180), each built with `ink build` and served with `ink serve` on loopback |
 | `dashboard` | `ink serve --data` on a data folder the real `ink` fills (a site with three deploys, a domain claim, an organization with a member), drawn signed out, as its owner (site, understood, deploys, settings, account, an error page) and as a newcomer with nothing; the sign-in links go to the driver and are not printed |
-| `mock` | the design mock, from `--from <folder>` (a folder you copy in for the run; the mock is git-ignored and never committed), for a reference from the same engine |
+| `mock` | the design mock, from `--from <folder>` (a folder you copy in for the run; the mock is git-ignored and never committed), for a reference from the same engine: the landing, the reader's index and post, and the four dashboard screens (`dash-site`, `dash-understood`, `dash-deploys`, `dash-settings`) |
 | `probe` | nothing: whether a browser starts here, and which |
 | `lock` | nothing: prints `tools/shoot/package-lock.json` between markers, to be committed |
 
@@ -235,7 +235,7 @@ script of your own: the blocks are plain base64 of a PNG.
 The browser is Playwright's `chromium-headless-shell`, downloaded into `~/.cache/uses-ink/browsers/` of the
 host by the packages pinned in `tools/shoot/` and installed with `npm ci` under `target/shoot/node/`. It needs
 no system package and no sudo on the hosts tried; `@sparticuz/chromium` is the fallback when it does not
-start. The mock is not in the repository: put it in the workspace under an ignored path and pass `--from`.
+start. The mock is not in the repository: copy it into the workspace for the run and pass `--from`. The farm leaves out what git ignores, so the copy goes under a path that is not ignored, and is deleted before the change is committed (fonts over 1 MiB are not snapshotted by jj and are only synced, which is enough).
 
 ## The inner loop
 
