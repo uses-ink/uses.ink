@@ -3,7 +3,7 @@
 //! webhook secret are rows; what reads the forge is the repository authority, which hands the
 //! control plane a typed proof.
 
-use authority_forge::{Proven, Repo};
+use authority_forge::{Challenge, Proven, Repo};
 use db::{Constraint, Db as _, Statement};
 use jiff::Timestamp;
 use sea_query::{Expr, ExprTrait, Order, Query};
@@ -22,6 +22,9 @@ pub struct Binding {
     pub site: Id<SiteKind>,
     /// What the authority proved.
     pub proof: Proven,
+    /// The challenge the proof was read for: a claim made again since has another, and its
+    /// repository is not bound by a proof of the old one.
+    pub challenge: Challenge,
     /// When it was read.
     pub at: Timestamp,
 }
@@ -104,12 +107,16 @@ impl<P: Ports> Control<P> {
     /// site. The proof is what the authority read from the forge; the control plane holds the claim
     /// and decides. Every other site's claim of the repository, with its secret, is dropped in the
     /// same batch, and the database keeps one proof of a repository whatever order sites prove in.
-    /// Proving a repository the site already has answers the claim it has.
+    /// Proving a repository the site already has answers the claim it has. A proof read for a
+    /// challenge the claim no longer has (it was asked for again meanwhile) is
+    /// [`Refusal::NoRepo`], so a stale read never binds.
     pub async fn bind_repo(&self, binding: Binding) -> Result<RepoClaim, Error<P>> {
-        let Binding { site, proof, at } = binding;
+        let Binding { site, proof, challenge, at } = binding;
         let site = self.active(site).await?;
         let claim = self.repo_claim(site.id, &proof.repo).await?;
-        let claim = claim.ok_or_else(|| Refusal::NoRepo { site: site.id, repo: proof.repo.clone() })?;
+        let claim = claim
+            .filter(|claim| claim.challenge == challenge)
+            .ok_or_else(|| Refusal::NoRepo { site: site.id, repo: proof.repo.clone() })?;
         if claim.bound() {
             return Ok(claim);
         }

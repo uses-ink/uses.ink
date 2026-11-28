@@ -180,7 +180,7 @@ impl<T: Transport> Repos<T> {
         let claim = control.repo_claim(site, &repo).await?;
         let claim = claim.ok_or_else(|| control::Error::from(Refusal::NoRepo { site, repo: repo.clone() }))?;
         let proof = self.read(&repo, &claim.challenge).await.map_err(Error::Unproven)?;
-        Ok(control.bind_repo(Binding { site, proof, at }).await?)
+        Ok(control.bind_repo(Binding { site, proof, challenge: claim.challenge, at }).await?)
     }
 
     /// A new webhook secret for the claim of `repo` by `site`; the old one stops verifying.

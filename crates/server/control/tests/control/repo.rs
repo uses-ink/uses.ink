@@ -44,6 +44,11 @@ impl World {
     }
 }
 
+/// The challenge `World::asking` makes for `n`.
+fn seen(n: i64) -> Challenge {
+    Challenge::from_bytes([n.to_le_bytes()[0]; 16])
+}
+
 fn proof(name: &str) -> Proven {
     Proven::of(repo(name))
 }
@@ -98,11 +103,16 @@ fn a_proof_binds_the_repository_to_the_site_that_claimed_it() {
     world.run(world.control.claim_repo(world.asking(&second, "codeberg.org/octo/docs", 11))).unwrap();
     assert_eq!(world.count(table::Repo::Table), 2, "any number of sites may ask before one proves");
     // a proof for a repository a site did not claim binds nothing
-    let none = Binding { site: first.id, proof: proof("codeberg.org/octo/else"), at: at(20) };
+    let none = Binding { site: first.id, proof: proof("codeberg.org/octo/else"), challenge: seen(10), at: at(20) };
     let refused = world.run(world.control.bind_repo(none)).unwrap_err();
     assert!(matches!(refused.refusal(), Some(Refusal::NoRepo { .. })));
     let bound = world
-        .run(world.control.bind_repo(Binding { site: second.id, proof: proof("codeberg.org/octo/docs"), at: at(21) }))
+        .run(world.control.bind_repo(Binding {
+            site: second.id,
+            proof: proof("codeberg.org/octo/docs"),
+            challenge: seen(11),
+            at: at(21),
+        }))
         .unwrap();
     assert_eq!(bound.proven, Some(at(21)));
     assert_eq!(world.events("repo.proven"), 1);
@@ -115,12 +125,32 @@ fn a_proof_binds_the_repository_to_the_site_that_claimed_it() {
     assert_eq!(taken.refusal(), Some(&Refusal::RepoTaken { repo: repo("codeberg.org/octo/docs") }));
     // proving again answers the row it has and writes nothing
     let again = world
-        .run(world.control.bind_repo(Binding { site: second.id, proof: proof("codeberg.org/octo/docs"), at: at(40) }))
+        .run(world.control.bind_repo(Binding {
+            site: second.id,
+            proof: proof("codeberg.org/octo/docs"),
+            challenge: seen(11),
+            at: at(40),
+        }))
         .unwrap();
     assert_eq!(again, bound);
     assert_eq!(world.events("repo.proven"), 1);
     let mine = world.run(world.control.claim_repo(world.asking(&second, "codeberg.org/octo/docs", 41))).unwrap_err();
     assert!(matches!(mine.refusal(), Some(Refusal::Exists { .. })));
+}
+
+#[test]
+fn a_proof_read_for_a_claim_that_was_replaced_binds_nothing() {
+    let world = World::new();
+    let site = world.git_site("tea", "https://codeberg.org/octo/docs");
+    world.run(world.control.claim_repo(world.asking(&site, "codeberg.org/octo/docs", 10))).unwrap();
+    // the site asks again while the forge is being read for the first challenge
+    world.run(world.control.claim_repo(world.asking(&site, "codeberg.org/octo/docs", 11))).unwrap();
+    let stale = Binding { site: site.id, proof: proof("codeberg.org/octo/docs"), challenge: seen(10), at: at(20) };
+    let refused = world.run(world.control.bind_repo(stale)).unwrap_err();
+    assert!(matches!(refused.refusal(), Some(Refusal::NoRepo { .. })), "{refused:?}");
+    assert!(world.run(world.control.bound(&repo("codeberg.org/octo/docs"))).unwrap().is_none());
+    let current = Binding { site: site.id, proof: proof("codeberg.org/octo/docs"), challenge: seen(11), at: at(21) };
+    assert!(world.run(world.control.bind_repo(current)).unwrap().bound());
 }
 
 #[test]
@@ -196,7 +226,12 @@ fn releasing_what_was_never_claimed_is_refused_and_removing_the_site_takes_its_c
     assert!(matches!(refused.refusal(), Some(Refusal::NoRepo { .. })));
     world.run(world.control.claim_repo(world.asking(&site, "codeberg.org/octo/docs", 10))).unwrap();
     world
-        .run(world.control.bind_repo(Binding { site: site.id, proof: proof("codeberg.org/octo/docs"), at: at(11) }))
+        .run(world.control.bind_repo(Binding {
+            site: site.id,
+            proof: proof("codeberg.org/octo/docs"),
+            challenge: seen(10),
+            at: at(11),
+        }))
         .unwrap();
     world.run(world.control.remove_site(site.id, at(30))).unwrap();
     assert_eq!(world.count(table::Repo::Table), 0);

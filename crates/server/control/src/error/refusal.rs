@@ -112,7 +112,8 @@ pub enum Refusal {
         /// The repository.
         repo: Repo,
     },
-    /// The site has not claimed the repository, or let it go.
+    /// The site has not claimed the repository, let it go, or asked again since the proof it
+    /// offers was read.
     NoRepo {
         /// The site.
         site: Id<Site>,

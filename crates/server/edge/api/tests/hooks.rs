@@ -125,7 +125,13 @@ impl<D: Draw> World<D> {
             at: start(),
         };
         pollster::block_on(control.claim_repo(asking)).unwrap();
-        pollster::block_on(control.bind_repo(Binding { site, proof: Proven::of(repo), at: start() })).unwrap();
+        pollster::block_on(control.bind_repo(Binding {
+            site,
+            proof: Proven::of(repo),
+            challenge: Challenge::from_bytes([3; 16]),
+            at: start(),
+        }))
+        .unwrap();
         let clock: &'static Manual = Box::leak(Box::new(Manual::new(start(), 0)));
         let hooks = Hooks::new(control, Seen::new(), (clock, draw), (Forged::DEFAULT, Previews(0)));
         Self { hooks, site, _folder: folder }
