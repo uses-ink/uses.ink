@@ -284,7 +284,8 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
     }
 
     /// Claims the delivery id of the headers in the nonce store, which is the replay memory: the
-    /// forge crate's own window lives only as long as one delivery.
+    /// forge crate's own window lives only as long as one delivery, since a crate's [`Github`],
+    /// [`Forgejo`] or [`Gitlab`] is made for each, so its memory is empty when it looks.
     async fn remember(&self, forge: Forge, seen: (&Repo, &Headers), now: Timestamp) -> Result<Claiming, Declined<P>> {
         let (repo, headers) = seen;
         let id = match forge {
