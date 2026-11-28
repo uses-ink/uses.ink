@@ -750,6 +750,9 @@ The log is one line for each event: a dim RFC 3339 time (UTC with a `Z`, or the 
 `caused by` line under it and a fix is a `fix:` line. A request line is `GET /tea 200 3ms` with its status
 coloured by class. Ordinary requests are shown only with `-v`; a refused or failed request, a build, a
 watch event and mail are always shown. `--log-level error|warn|info`, `-q` and `-qq` say how much;
+A line is never narrower than its head, the time, the level and the component, which is 35 columns in UTC and
+40 with `--log-time local`: at 40 columns the message is cut to what remains, possibly nothing, and the facts
+move to the next line; on a narrower terminal the line overflows rather than lose the time or the level.
 `--log-format json` (and `--json`) write one object a line with stable names, `time`, `level`, `component`,
 `event`, `message`, `fields`, and `causes` and `fix` when there are any, and no colour.
 

@@ -245,6 +245,14 @@ impl Entry {
 }
 
 impl Render for Entry {
+    /// One line: the head (the time, the level and the component padded to the widest name), the
+    /// message and the facts.
+    ///
+    /// The head is 20 + 1 + 5 + 1 + 8 = 35 columns in UTC and 40 with `--log-time local`, and it is
+    /// never cut, so a line is never narrower than that. At the narrowest terminal (40 columns) the
+    /// message has what is left, possibly nothing, and the `key=value` facts move to the line below;
+    /// on a terminal narrower than the head the line overflows, since the time, the level and a
+    /// request's status are what a log line is for (decision 0251).
     fn render(&self, into: &mut Doc) {
         let name = self.component.name();
         let head = Line::new()
