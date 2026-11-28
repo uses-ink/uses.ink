@@ -663,14 +663,27 @@ impl Picture {
             .map(|n| format!(".d{n}{{animation-delay:{}ms}}", reveal.stroke(n)))
             .collect::<Vec<String>>()
             .concat();
-        let fills: String = (0..self.fills.len())
-            .map(|n| format!(".e{n}{{animation-delay:{}ms}}", reveal.fill(self.strokes.len(), n)))
+        // The swipe scales from the left edge of its fill, named in user units: a browser that does
+        // not take `transform-box` inside a mask scales about the origin of the drawing instead,
+        // which shifts every fill right by a quarter of its distance from the left edge and
+        // leaves the right ones with none (decision 0364).
+        let fills: String = self
+            .fills
+            .iter()
+            .enumerate()
+            .map(|(n, fill)| {
+                let origin = match &fill.trail {
+                    Trail::Area { x, y, height, .. } => format!("{x:.1}px {:.1}px", y + height / 2.0),
+                    Trail::Line { .. } => String::from("0 0"),
+                };
+                format!(".e{n}{{animation-delay:{}ms;transform-origin:{origin}}}", reveal.fill(self.strokes.len(), n))
+            })
             .collect::<Vec<String>>()
             .concat();
         format!(
             "@media (prefers-reduced-motion:no-preference){{\
              .reveal{{stroke-dasharray:1.4 1.4;stroke-dashoffset:1.4;animation:reveal {stroke}ms steps(4,end) both}}\
-             .swipe{{transform-box:fill-box;transform-origin:0 50%;animation:swipe {swipe}ms steps(5,end) both}}\
+             .swipe{{animation:swipe {swipe}ms steps(5,end) both}}\
              @keyframes reveal{{to{{stroke-dashoffset:0}}}}@keyframes swipe{{from{{transform:scaleX(0)}}to{{transform:scaleX(1.25)}}}}\
              {strokes}{fills}}}"
         )

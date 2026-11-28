@@ -11,12 +11,18 @@
 // swallowed.
 
 import { createRequire } from "node:module";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 
+// Firefox is installed beside the pinned playwright with `npx playwright install firefox` into
+// `~/pw-browsers` (docs/workflow.md); a host without it checks Chromium only, and says so.
+if (process.env.PLAYWRIGHT_BROWSERS_PATH === undefined && existsSync(join(homedir(), "pw-browsers"))) {
+  process.env.PLAYWRIGHT_BROWSERS_PATH = join(homedir(), "pw-browsers");
+}
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright-core");
+const { chromium, firefox } = require("playwright-core");
 const UPNG = require("upng-js");
 
 const plan = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -318,6 +324,67 @@ class Page {
   }
 }
 
+/**
+ * The settled page is the whole drawing (decision 0364). A page that draws itself in must end as the
+ * page does for a reader who asks for no motion: each paint-box colour covers as many pixels after
+ * the last stroke as it does with the motion off. A fill left partway, shifted or clipped by a
+ * browser that reads the animation differently fails here, in every engine this host has.
+ */
+class Settled {
+  /** The fills of the paint box, as the pixels they leave. */
+  static PAINT = { bucket: [255, 255, 0], sky: [128, 255, 255], mint: [128, 255, 128], pink: [255, 154, 213] };
+  /** The share of a colour the settled page may lack or add. */
+  static SLACK = 0.03;
+  /** Milliseconds after the load until every drawing has finished, with a margin for a slow host. */
+  static WAIT = 7_000;
+
+  /** The pixels of each paint-box colour in a PNG. */
+  static count(png) {
+    const rgba = new Uint8Array(UPNG.toRGBA8(UPNG.decode(png))[0]);
+    const counts = Object.fromEntries(Object.keys(Settled.PAINT).map((name) => [name, 0]));
+    for (let at = 0; at < rgba.length; at += 4) {
+      for (const [name, [r, g, b]] of Object.entries(Settled.PAINT)) {
+        if (Math.abs(rgba[at] - r) < 6 && Math.abs(rgba[at + 1] - g) < 6 && Math.abs(rgba[at + 2] - b) < 6) counts[name] += 1;
+      }
+    }
+    return counts;
+  }
+
+  /** The whole page of `url` at `width`, motion as asked, once everything has had time to finish. */
+  static async page(browser, url, width, reducedMotion) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion });
+    try {
+      const page = await context.newPage();
+      await page.goto(url, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(Settled.WAIT);
+      return Settled.count(await page.screenshot({ fullPage: true, type: "png" }));
+    } finally {
+      await context.close();
+    }
+  }
+
+  /** Checks one shot at one width in one engine; returns whether the settled page is whole. */
+  static async check(engine, browser, shot, width) {
+    const name = `${shot.name}-${width} settled in ${engine}`;
+    const [still, moved] = [
+      await Settled.page(browser, shot.url, width, "reduce"),
+      await Settled.page(browser, shot.url, width, "no-preference"),
+    ];
+    let whole = true;
+    for (const colour of Object.keys(Settled.PAINT)) {
+      const [want, got] = [still[colour], moved[colour]];
+      const off = want === 0 ? got : Math.abs(got - want) / want;
+      if (off > Settled.SLACK) {
+        whole = false;
+        say(`${name} FAILED: ${colour} covers ${got} pixels, and ${want} with no motion`);
+      }
+    }
+    say(`${name}: ${whole ? "whole" : "NOT whole"} (${JSON.stringify(moved)} against ${JSON.stringify(still)})`);
+    return whole;
+  }
+}
+
 /** The sessions of the plan's sign-ins, by name: each link is opened once in a browser of its own and its button pressed. */
 const SESSIONS = new Map();
 
@@ -366,6 +433,30 @@ if (plan.probe) {
       }
     }
   }
+}
+if (!plan.probe) {
+  // the owner's browser is not the one this host launches first: Firefox too, when it is installed
+  const engines = [["chromium", browser]];
+  let other = null;
+  try {
+    other = await firefox.launch({ headless: true });
+    engines.push(["firefox", other]);
+  } catch (error) {
+    say(`firefox not available, the settled frames are checked in chromium only: ${String(error.message).split("\n")[0]}`);
+  }
+  for (const shot of plan.shots.filter((shot) => (shot.motion ?? []).length > 0)) {
+    for (const width of plan.widths) {
+      for (const [engine, instance] of engines) {
+        try {
+          if (!(await Settled.check(engine, instance, shot, width))) failed += 1;
+        } catch (error) {
+          failed += 1;
+          say(`${shot.name}-${width} settled in ${engine} FAILED: ${error.stack ?? error}`);
+        }
+      }
+    }
+  }
+  await other?.close();
 }
 await browser.close();
 folder?.close();
