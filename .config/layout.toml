@@ -149,6 +149,14 @@ path = ""
 reason = "the root's directories: each belongs to the tool that reads it (`.cargo`, `.config`, `.github`, `wit`) or to a different kind of content (`brand`, `spikes`)"
 
 [[fanout.waive]]
+path = "plugins/obsidian"
+reason = "an npm package: its manifests, the lockfile, the bundler script and the ignore file sit beside `src` and `test`, each read by a tool that looks for it there (decision 0332)"
+
+[[fanout.waive]]
+path = "plugins/obsidian/src"
+reason = "one file per concern of the plugin: the command, the settings tab, the push, the CLI push, the signer, the tree, the tar, the transport, the errors, the link file and the folder reader (decision 0331)"
+
+[[fanout.waive]]
 path = "vendor/webauthn-rs-core/src"
 reason = "a copy of a published crate with one patch (decisions 0096 and 0273), kept as published"
 
@@ -475,6 +483,11 @@ reason = "kept for decisions in flight on other branches; the mock finish took 0
 
 [[decisions.gap]]
 first = "0311"
+last = "0329"
+reason = "kept for decisions in flight on other branches; the browser upload and the Obsidian plugin took 0330"
+
+[[decisions.gap]]
+first = "0333"
 last = "0349"
 reason = "kept for decisions in flight on other branches; the build speed work took 0350"
 

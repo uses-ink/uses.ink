@@ -337,7 +337,10 @@ push is live within the measured time; a custom domain goes live with a valid ce
 - `ink:authority-forgejo` with Codeberg pre-registered; `ink:authority-gitlab`. Built against fakes and recorded
   fixtures, with the repo challenge as the proof and Codeberg as the listed primary instance (0111, 0112). Left:
   OAuth per instance and the applications to register **(owner)**; the webhook route of 0113 is built (0160 to 0162).
-- Obsidian plugin and browser upload **(owner: Q18)**.
+- Obsidian plugin and browser upload (Q18: both). Built against fakes: the dashboard uploads a folder or a zip by a
+  session (0330), and `plugins/obsidian` publishes a vault by `ink push` or the signed API (0331, gated by 0332).
+  Left: the hosted dashboard mount in the edge Worker, running the page script in a browser, submitting the plugin to
+  Obsidian's community list **(owner)**.
 - `uses-ink/.github` profile and org description in the new brand.
 - `cargo dist` releases of `ink` for Linux, macOS, Windows; container image for self-host. Built and run
   (0045, 0170): `dist plan` at 0.34.0 lists the seven archives, installers and checksums; `dist build` of the

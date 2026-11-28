@@ -114,6 +114,23 @@ issue", for every push, whatever `on:` lists. The API gives no reason; the run p
 with a `.` inside `[ ]` (decision 0230), which the layout rule now finds. Other refusals (expressions, keys,
 indentation) are not checked here: read the annotation. Prerelease tags are `v1.2.3-rc1` or `v1.2.3-rc.1`.
 
+## The Obsidian plugin
+
+The plugin (`plugins/obsidian`, decisions 0331 and 0332) is released apart from `ink`: a GitHub release whose assets are
+`main.js` and `manifest.json`, which is what Obsidian's community list and its updater read. None of this has run, and no
+workflow does it; the steps are by hand until the owner decides on one.
+
+1. Choose the version `X.Y.Z`. Set it in `plugins/obsidian/manifest.json` (`version`) and in `package.json`, and add
+   `"X.Y.Z": "<minAppVersion>"` to `versions.json`.
+2. On a build host with node 26: `cargo xtask check plugin` (installs from the lockfile, checks types, builds, tests).
+3. Build the bundle with `npm run build` in `plugins/obsidian`; it writes `main.js`.
+4. Tag the commit on `main` with exactly the manifest's version, with no `v` (Obsidian matches the tag to
+   `manifest.json`) and push the tag. This is not the `vX.Y.Z` tag of `ink`, which starts
+   `release.yml`; a plugin tag has a different shape so that it never does.
+5. Make a GitHub release for that tag and attach `main.js` and `manifest.json` (and nothing built from another commit).
+6. First release only: submit the plugin to `obsidianmd/obsidian-releases` (`community-plugins.json`), which is the
+   owner's account and a review by Obsidian's team.
+
 ## Known gaps
 
 What `cargo xtask release` has run, on a farm host (decision 0170), and what has not run.
@@ -133,3 +150,7 @@ What `cargo xtask release` has run, on a farm host (decision 0170), and what has
   the checksum only. A key, or GitHub's build attestations, is the owner's choice (decision 0170).
 - `RUSTSEC-2024-0436` is ignored by id (cargo-deny cannot scope it); `deny.toml` says how to check
   that only `rav1e` uses `paste`.
+- **Owner side, not in this repository:** the organization's `.github` repository: its profile README
+  (`profile/README.md`, shown on the organization's page), the default issue templates and pull request template,
+  `SECURITY.md` and `CODE_OF_CONDUCT.md`, and the organization's description and links. They are written in the new
+  brand by the owner (roadmap M5) and none exists yet.
