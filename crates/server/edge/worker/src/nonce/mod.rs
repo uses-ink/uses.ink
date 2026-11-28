@@ -7,7 +7,7 @@ mod remote;
 mod serving;
 mod wire;
 
-pub use error::Malformed;
+pub use error::{Malformed, Misread};
 #[cfg(target_arch = "wasm32")]
 pub use remote::{Remote, Unreached};
 pub use serving::Serving;

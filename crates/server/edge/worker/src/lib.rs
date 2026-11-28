@@ -28,7 +28,7 @@ pub use api::{
     Entering, Exposed, Gate, Hosting, Keying, Mailing, Pending, Pinned, UnknownExpiry, Unready, Vars, Wired,
 };
 pub use builds::{Begin, Building, Direct, Held, Live, Log, Pass, Settings, Streamed, Taken, Unbuilt, Unset};
-pub use nonce::{Act, Answer, Malformed, Serving, Told, Wire};
+pub use nonce::{Act, Answer, Malformed, Misread, Serving, Told, Wire};
 pub use schema::Migrations;
 pub use serve::{Cut, Hosted, Opened, Reading, Sited, Stored};
 pub use watch::Done;

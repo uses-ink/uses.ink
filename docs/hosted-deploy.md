@@ -103,3 +103,21 @@ has one line in `wrangler tail` that names it.
   each hand-out counts: a build that waits behind a long one can run out of its three attempts.
 - Each Cron tick polls `WATCH_SITES` sites (50) from a window that moves by that many each minute,
   so a watched site is asked every `ceil(sites / 50)` minutes.
+
+## 5. Deploying a change to the wire between the Worker and a Durable Object
+
+The Worker and the `NonceObject` class are one module, so one `wrangler deploy` ships both and
+a request never meets one of each. That is the case to rely on. A rolling or gradual deploy, or a
+Worker that is rolled back while an object stays loaded, can put an old side beside a new one for
+a while, so the wire reads loosely in both directions (decision 0370):
+
+1. **Order.** If the two must be deployed apart, deploy the object's class first (a Worker that
+   still sends the old body is understood), then the Worker. The other order is the one that hurts:
+   a new Worker sends `act` and an old object takes a release for a claim, which keeps the pair
+   until its window ends. The Worker reads that answer as `Released::Kept`, not as an error.
+2. **What each side accepts.** The object treats a body with no `act` as a claim, answers it in
+   the shape an old Worker reads (the bare answer), and ignores fields it does not know. The Worker
+   always sends `act`, reads the bare answer of an old object as a claim's, and ignores fields it
+   does not know.
+3. **Adding a field.** Add it as optional with a default, send it, and make the reader ignore
+   it when it is absent. Remove a field only a deploy after nothing sends it.

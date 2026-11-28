@@ -61,7 +61,8 @@ impl Remote {
         if response.status_code() != 200 {
             return Err(worker::Error::RustError(format!("the nonce object answered {}", response.status_code())));
         }
-        response.json().await
+        let body = response.bytes().await?;
+        Told::read(&body).map_err(|error| worker::Error::RustError(error.to_string()))
     }
 }
 
@@ -70,17 +71,11 @@ impl Nonces for Remote {
 
     async fn claim(&self, claiming: Claiming) -> Result<Claimed, Unreached> {
         let told = self.ask(claiming, Wire::from(claiming)).await.map_err(|source| Unreached { source })?;
-        match told {
-            Told::Claimed(answer) => Ok(answer.into()),
-            Told::Released => Err(Unreached::mixed("a claim")),
-        }
+        told.claimed().ok_or_else(|| Unreached::mixed("a claim"))
     }
 
     async fn release(&self, claiming: Claiming) -> Result<Released, Unreached> {
         let told = self.ask(claiming, Wire::releasing(claiming)).await.map_err(|source| Unreached { source })?;
-        match told {
-            Told::Released => Ok(Released::Done),
-            Told::Claimed(_) => Err(Unreached::mixed("a release")),
-        }
+        Ok(told.released())
     }
 }

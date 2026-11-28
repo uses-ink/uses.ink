@@ -20,3 +20,22 @@ impl std::error::Error for Malformed {
         Some(&self.source)
     }
 }
+
+/// An answer of the object that is neither this version's nor the bare answer of an older one.
+#[derive(Debug)]
+pub struct Misread {
+    /// What the parser said of the answer of this version.
+    pub source: serde_json::Error,
+}
+
+impl fmt::Display for Misread {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("the nonce object's answer is not one this Worker reads")
+    }
+}
+
+impl std::error::Error for Misread {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
