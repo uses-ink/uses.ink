@@ -24,7 +24,7 @@ mod style;
 pub mod view;
 
 pub use approve::{Fingerprint, UserCode, Verdict};
-pub use asset::{Asset, Medium, Wobble};
+pub use asset::{Asset, Medium, Paint, Wobble};
 pub use dashboard::{Acted, Body, Dashboard, Download, Logged, Reply, Screens};
 pub use failure::{Cause, Code, Failure, FieldError, Fix, Part, Unrouted};
 pub use form::{Action, Asked, Field, Form, Method, Request, Seating, Token};

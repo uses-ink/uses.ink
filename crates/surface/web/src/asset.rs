@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::fmt;
 use std::sync::OnceLock;
 
-use freehand::mark::{Drawn, Frame as Edges, Line};
+use freehand::mark::{Drawn, Frame as Edges, Line, Swatch};
 use freehand::{Centreline, Ellipse, Hand, Mark, Mulberry, Paths, Pencil, Point, Rectangle, Seed};
 use token::Colour;
 
@@ -33,6 +33,56 @@ impl Wobble {
             Self::First => 1,
             Self::Second => 2,
             Self::Third => 3,
+        }
+    }
+}
+
+/// Which colour of the paint box a patch of paint is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Paint {
+    /// The bucket yellow.
+    Bucket,
+    /// The sky blue.
+    Sky,
+    /// The mint green.
+    Mint,
+    /// The pink.
+    Pink,
+    /// The cloud grey.
+    Cloud,
+}
+
+impl Paint {
+    /// The colour of the paint box it is.
+    pub const fn colour(self) -> Colour {
+        match self {
+            Self::Bucket => Colour::Bucket,
+            Self::Sky => Colour::Sky,
+            Self::Mint => Colour::Mint,
+            Self::Pink => Colour::Pink,
+            Self::Cloud => Colour::Cloud,
+        }
+    }
+
+    /// The path of its patch in one hand.
+    const fn patch(self, wobble: Wobble) -> &'static str {
+        match (self, wobble) {
+            (Self::Bucket, Wobble::First) => "/patch-bucket-1.svg",
+            (Self::Bucket, Wobble::Second) => "/patch-bucket-2.svg",
+            (Self::Bucket, Wobble::Third) => "/patch-bucket-3.svg",
+            (Self::Sky, Wobble::First) => "/patch-sky-1.svg",
+            (Self::Sky, Wobble::Second) => "/patch-sky-2.svg",
+            (Self::Sky, Wobble::Third) => "/patch-sky-3.svg",
+            (Self::Mint, Wobble::First) => "/patch-mint-1.svg",
+            (Self::Mint, Wobble::Second) => "/patch-mint-2.svg",
+            (Self::Mint, Wobble::Third) => "/patch-mint-3.svg",
+            (Self::Pink, Wobble::First) => "/patch-pink-1.svg",
+            (Self::Pink, Wobble::Second) => "/patch-pink-2.svg",
+            (Self::Pink, Wobble::Third) => "/patch-pink-3.svg",
+            (Self::Cloud, Wobble::First) => "/patch-cloud-1.svg",
+            (Self::Cloud, Wobble::Second) => "/patch-cloud-2.svg",
+            (Self::Cloud, Wobble::Third) => "/patch-cloud-3.svg",
         }
     }
 }
@@ -73,11 +123,13 @@ pub enum Asset {
     Underline,
     /// A smiling face for the person's own tab.
     Face,
+    /// A bucket fill's ragged patch of paint, laid as a nine-slice under a box.
+    Patch(Paint, Wobble),
 }
 
 impl Asset {
     /// Every asset, so a page can name them all and a test can ask each.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 27] = [
         Self::Tokens,
         Self::Regular,
         Self::Bold,
@@ -90,6 +142,21 @@ impl Asset {
         Self::Rule,
         Self::Underline,
         Self::Face,
+        Self::Patch(Paint::Bucket, Wobble::First),
+        Self::Patch(Paint::Bucket, Wobble::Second),
+        Self::Patch(Paint::Bucket, Wobble::Third),
+        Self::Patch(Paint::Sky, Wobble::First),
+        Self::Patch(Paint::Sky, Wobble::Second),
+        Self::Patch(Paint::Sky, Wobble::Third),
+        Self::Patch(Paint::Mint, Wobble::First),
+        Self::Patch(Paint::Mint, Wobble::Second),
+        Self::Patch(Paint::Mint, Wobble::Third),
+        Self::Patch(Paint::Pink, Wobble::First),
+        Self::Patch(Paint::Pink, Wobble::Second),
+        Self::Patch(Paint::Pink, Wobble::Third),
+        Self::Patch(Paint::Cloud, Wobble::First),
+        Self::Patch(Paint::Cloud, Wobble::Second),
+        Self::Patch(Paint::Cloud, Wobble::Third),
     ];
 
     /// The size, in pixels, of the square a box is drawn in, and so the slice of its corners.
@@ -118,6 +185,7 @@ impl Asset {
             Self::Rule => "/rule.svg",
             Self::Underline => "/underline.svg",
             Self::Face => "/face.svg",
+            Self::Patch(paint, wobble) => paint.patch(wobble),
         }
     }
 
@@ -164,6 +232,7 @@ impl Asset {
                 static DRAWN: OnceLock<Vec<u8>> = OnceLock::new();
                 Self::kept(Some(&DRAWN), Sketch::face)
             }
+            Self::Patch(paint, wobble) => Cow::Owned(Sketch::patch(paint, wobble).to_string().into_bytes()),
         }
     }
 
@@ -229,6 +298,14 @@ impl Sketch {
         let line = Line { from: Point::new(2.0, 4.0), to: Point::new(198.0, 4.0) };
         let strokes = line.draw(&Self::hand(), &Pencil::new(2.4), &mut Mulberry::from(Seed::of("underline")));
         Self { width: 200, height: 8, tone: Colour::Pen, strokes }
+    }
+
+    /// A patch of paint: a square whose edge is ragged, for a nine-slice. It is the bucket's own mark
+    /// (`freehand::mark::Swatch`), drawn from a fixed name.
+    fn patch(paint: Paint, wobble: Wobble) -> Self {
+        let mut chance = Mulberry::from(Seed::of("patch").and(paint.colour().name()).and(wobble.number()));
+        let strokes = Swatch.draw(&Self::hand(), &Swatch::marker(), &mut chance);
+        Self { width: Swatch::PIXELS, height: Swatch::PIXELS, tone: paint.colour(), strokes }
     }
 
     /// A smiling face: a ring, two dots and a smile.

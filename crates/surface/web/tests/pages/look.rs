@@ -6,7 +6,7 @@ use super::structure::Structure;
 use super::{Fixtures, Pageable};
 use token::{Colour, Rgb};
 use uses_ink_web::view::{Account, SignIn};
-use uses_ink_web::{Asset, Medium, Reply};
+use uses_ink_web::{Asset, Medium, Paint, Reply, Wobble};
 
 /// A colour with the contrast it makes against another, by WCAG 2's formula.
 struct Shade(Rgb);
@@ -65,6 +65,23 @@ fn the_strokes_are_drawn_the_same_every_time_and_the_three_hands_differ() {
             .collect();
     assert_eq!(drawn[0], Asset::Outline(uses_ink_web::Wobble::First).bytes().into_owned());
     assert_ne!(drawn[0], drawn[1]);
+}
+
+#[test]
+fn a_patch_is_a_square_of_its_own_paint_drawn_the_same_every_time_and_differently_by_each_hand() {
+    let patch =
+        |paint: Paint, wobble: Wobble| String::from_utf8(Asset::Patch(paint, wobble).bytes().into_owned()).unwrap();
+    for paint in [Paint::Bucket, Paint::Sky, Paint::Mint, Paint::Pink, Paint::Cloud] {
+        let first = patch(paint, Wobble::First);
+        assert!(
+            first.contains(&format!("fill=\"{}\"", paint.colour().rgb())),
+            "{paint:?} is painted in its own colour"
+        );
+        assert!(first.contains("viewBox=\"0 0 320 320\""), "{paint:?} is the square the stylesheet slices");
+        assert_eq!(first, patch(paint, Wobble::First), "{paint:?} is drawn the same every time");
+        assert_ne!(first, patch(paint, Wobble::Second), "{paint:?} has two hands");
+        assert_ne!(patch(paint, Wobble::Second), patch(paint, Wobble::Third), "{paint:?} has three hands");
+    }
 }
 
 #[test]
