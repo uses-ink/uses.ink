@@ -15,8 +15,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-mod keyed;
-
+use crate::keyed;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::TcpStream;

@@ -11,11 +11,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-#[path = "../../../core/https/tests/support/forge.rs"]
-mod forge;
-mod keyed;
-mod rig;
-
+use crate::{forge, keyed, rig};
 use forge::{Authority, Forge, Reply};
 use rig::{Browser, Machine, Server};
 use serde_json::{Value, json};

@@ -10,8 +10,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-mod rig;
-
+use crate::rig;
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};

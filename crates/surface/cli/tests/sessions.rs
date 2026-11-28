@@ -9,8 +9,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-mod rig;
-
+use crate::rig;
 use rig::{Browser, Server};
 use serde_json::json;
 

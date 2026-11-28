@@ -10,8 +10,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-mod rig;
-
+use crate::rig;
 use std::process::Command;
 
 use rig::Server;

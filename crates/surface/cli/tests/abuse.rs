@@ -4,8 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::too_many_lines, reason = "tests stop at the first surprise")]
 
-mod rig;
-
+use crate::rig;
 use rig::Server;
 use serde_json::json;
 

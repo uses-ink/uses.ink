@@ -9,9 +9,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-mod guard;
-mod keyed;
-
+use crate::{guard, keyed};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};

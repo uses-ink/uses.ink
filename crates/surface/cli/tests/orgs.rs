@@ -10,9 +10,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-mod keyed;
-mod rig;
-
+use crate::{keyed, rig};
 use std::time::{Duration, Instant};
 
 use rig::{Browser, Machine, Server};

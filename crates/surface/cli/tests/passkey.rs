@@ -11,10 +11,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-#[path = "../../../server/edge/api/tests/support/authenticator.rs"]
-mod authenticator;
-mod rig;
-
+use crate::{authenticator, rig};
 use authenticator::Authenticator;
 use rig::{Browser, Server};
 use serde_json::{Value, json};

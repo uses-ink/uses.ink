@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# the integration tests are one binary, `tests/all.rs`: see its docs
+autotests = false
 
 [[bin]]
 name = "ink"
@@ -92,6 +94,10 @@ rcgen.workspace = true
 rustls.workspace = true
 serde_cbor_2.workspace = true
 sha2.workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [[bench]]
 name = "site"

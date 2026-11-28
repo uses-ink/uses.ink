@@ -11,6 +11,7 @@
     reason = "tests stop at the first surprise"
 )]
 
+use crate::{guard, keyed};
 use std::fmt::Write as _;
 use std::io::{Read, Write as _};
 use std::net::TcpStream;
@@ -18,9 +19,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
-
-mod guard;
-mod keyed;
 
 use gix::ObjectId;
 use gix::objs::tree::EntryKind;

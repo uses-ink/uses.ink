@@ -15,11 +15,7 @@
     reason = "tests stop at the first surprise"
 )]
 
-#[path = "../../../server/edge/api/tests/support/authenticator.rs"]
-mod authenticator;
-mod hostrig;
-mod keyed;
-
+use crate::{authenticator, hostrig, keyed};
 use std::io::Write;
 use std::path::Path;
 use std::process::Command;

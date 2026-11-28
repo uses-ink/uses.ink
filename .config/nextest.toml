@@ -20,7 +20,7 @@ slow-timeout = { period = "1s", terminate-after = 1 }
 # about 30 ms alone, but past 100 ms beside the rest of the suite. Every test of the `git`
 # binaries (host-native's and the CLI's) has this budget instead.
 [[profile.default.overrides]]
-filter = "binary(git)"
+filter = "binary(git) | (package(uses-ink-cli) & test(/^git::/))"
 slow-timeout = { period = "250ms", terminate-after = 1 }
 
 # At most one of the farm's process-heavy tests run at once, so they do not starve the 100 ms
@@ -61,7 +61,7 @@ slow-timeout = { period = "2s", terminate-after = 1 }
 # on the wire (a client that never finishes its head, a response that stops flowing); the CLI's
 # serve tests also build a site first.
 [[profile.default.overrides]]
-filter = "binary_id(uses-ink-edge-axum::serve) | binary_id(uses-ink-cli::serve)"
+filter = "binary_id(uses-ink-edge-axum::serve) | (package(uses-ink-cli) & test(/^serve::/))"
 slow-timeout = { period = "3s", terminate-after = 1 }
 
 # A component's tests pay a Cranelift compile on a cold cache (tens of milliseconds for the
@@ -84,7 +84,7 @@ fail-fast = false
 # The self-host loop comes first, then what compiles components on a cold cache (a second or
 # more each, tens on a busy host) and what waits on a TLS server that is made to stall: the first override that matches a test wins.
 [[profile.ci.overrides]]
-filter = "binary_id(uses-ink-cli::selfhost) | binary_id(uses-ink-cli::push) | binary_id(uses-ink-cli::keys) | binary_id(uses-ink-cli::signin) | binary_id(uses-ink-cli::dashboard) | binary_id(uses-ink-cli::passkey) | binary_id(uses-ink-cli::vault) | binary_id(uses-ink-cli::abuse) | binary_id(uses-ink-cli::domains) | binary_id(uses-ink-cli::repos) | binary_id(uses-ink-cli::previews) | binary_id(uses-ink-cli::orgs) | binary_id(uses-ink-cli::bundle) | binary_id(uses-ink-cli::git) | binary_id(uses-ink-host-wasmtime::component) | binary_id(uses-ink-host-native::https) | binary_id(uses-ink-watch-git::https) | binary_id(uses-ink-host-native::git) | binary_id(uses-ink-host-native::fetch) | binary_id(uses-ink-edge-worker::serve)"
+filter = "(package(uses-ink-cli) & test(/^selfhost::/)) | (package(uses-ink-cli) & test(/^push::/)) | (package(uses-ink-cli) & test(/^keys::/)) | (package(uses-ink-cli) & test(/^signin::/)) | (package(uses-ink-cli) & test(/^dashboard::/)) | (package(uses-ink-cli) & test(/^passkey::/)) | (package(uses-ink-cli) & test(/^vault::/)) | (package(uses-ink-cli) & test(/^abuse::/)) | (package(uses-ink-cli) & test(/^domains::/)) | (package(uses-ink-cli) & test(/^repos::/)) | (package(uses-ink-cli) & test(/^previews::/)) | (package(uses-ink-cli) & test(/^orgs::/)) | (package(uses-ink-cli) & test(/^bundle::/)) | (package(uses-ink-cli) & test(/^git::/)) | binary_id(uses-ink-host-wasmtime::component) | binary_id(uses-ink-host-native::https) | binary_id(uses-ink-watch-git::https) | binary_id(uses-ink-host-native::git) | binary_id(uses-ink-host-native::fetch) | binary_id(uses-ink-edge-worker::serve)"
 slow-timeout = { period = "60s", terminate-after = 2 }
 
 # Every other test: a ceiling, not a budget. The farm's hosts and CI runners are VMs on shared
@@ -99,19 +99,19 @@ slow-timeout = { period = "20s", terminate-after = 1 }
 # (a Cranelift compile on a cold cache), then a second build and a rollback: it waits on the
 # loops' events, so this is only the ceiling for a hang.
 [[profile.default.overrides]]
-filter = "binary_id(uses-ink-cli::selfhost)"
+filter = "(package(uses-ink-cli) & test(/^selfhost::/))"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # A machine's key from login to refusal starts `ink serve`, enrols a key, signs calls and waits out
 # the boot barrier, so this is the ceiling for a hang.
 [[profile.default.overrides]]
-filter = "binary_id(uses-ink-cli::keys)"
+filter = "(package(uses-ink-cli) & test(/^keys::/))"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # The publish verbs start `ink serve`, sign in and push over real HTTP; each test waits on a
 # build, so this is the ceiling for a hang.
 [[profile.default.overrides]]
-filter = "binary_id(uses-ink-cli::push)"
+filter = "(package(uses-ink-cli) & test(/^push::/))"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # A stranger's first hour and the dashboard over it start `ink serve`, signs in by its links, enrols keys and pushes over
@@ -119,23 +119,23 @@ slow-timeout = { period = "30s", terminate-after = 2 }
 # photos (AVIF) natively and through the components, three times. Each waits on the server or on
 # a build, so this is the ceiling for a hang.
 [[profile.default.overrides]]
-filter = "binary_id(uses-ink-cli::signin) | binary_id(uses-ink-cli::dashboard) | binary_id(uses-ink-cli::passkey) | binary_id(uses-ink-cli::vault) | binary_id(uses-ink-cli::abuse) | binary_id(uses-ink-cli::domains) | binary_id(uses-ink-cli::repos) | binary_id(uses-ink-cli::previews) | binary_id(uses-ink-cli::orgs)"
+filter = "(package(uses-ink-cli) & test(/^signin::/)) | (package(uses-ink-cli) & test(/^dashboard::/)) | (package(uses-ink-cli) & test(/^passkey::/)) | (package(uses-ink-cli) & test(/^vault::/)) | (package(uses-ink-cli) & test(/^abuse::/)) | (package(uses-ink-cli) & test(/^domains::/)) | (package(uses-ink-cli) & test(/^repos::/)) | (package(uses-ink-cli) & test(/^previews::/)) | (package(uses-ink-cli) & test(/^orgs::/))"
 slow-timeout = { period = "30s", terminate-after = 2 }
 
 # The help and failure tests run the real `ink` once for every command or every way to fail, so
 # a test is dozens of process starts: a few hundred milliseconds, and a second on a busy host.
 [[profile.default.overrides]]
-filter = "binary_id(uses-ink-cli::help) | binary_id(uses-ink-cli::failure)"
+filter = "(package(uses-ink-cli) & test(/^help::/)) | (package(uses-ink-cli) & test(/^failure::/))"
 slow-timeout = { period = "5s", terminate-after = 1 }
 
 # The incremental properties build a site cold and again after each of many edits: every test of
 # the `incremental` binaries (the engine's and the CLI's) has this budget instead.
 [[profile.default.overrides]]
-filter = "binary(incremental)"
+filter = "binary(incremental) | (package(uses-ink-cli) & test(/^incremental::/))"
 slow-timeout = { period = "5s", terminate-after = 1 }
 
 # `ink select` lists every fixture site, which reads and parses each one: the tests of the `select`
 # binary have a second instead of the default 100 ms.
 [[profile.default.overrides]]
-filter = "binary(select)"
+filter = "package(uses-ink-cli) & test(/^select::/)"
 slow-timeout = { period = "1s", terminate-after = 1 }

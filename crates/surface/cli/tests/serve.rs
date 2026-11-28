@@ -6,9 +6,7 @@
 
 extern crate uses_ink_cli as cli;
 
-mod guard;
-mod keyed;
-
+use crate::{guard, keyed};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};

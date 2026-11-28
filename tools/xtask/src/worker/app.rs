@@ -42,19 +42,19 @@ impl Hosted<'_> {
         Ok(())
     }
 
-    /// The test binaries that drive the running Worker, one at a time since they share its port.
+    /// The tests that drive the running Worker, one at a time since they share its port: the two files of the CLI's one test binary that are ignored without it.
     const TESTS: [&'static str; 11] = [
         "test",
         "-p",
         "uses-ink-cli",
         "--test",
-        "hosted",
-        "--test",
-        "hosted_builds",
+        "all",
         "--",
         "--ignored",
         "--nocapture",
         "--test-threads=1",
+        "hosted::",
+        "hosted_builds::",
     ];
 
     /// Builds, migrates, starts, and drives the Worker.
