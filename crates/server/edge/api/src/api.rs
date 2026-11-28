@@ -3,7 +3,9 @@
 use authority_dns::{Dns, Offline, Resolver};
 use authority_forge::Transport;
 use authority_repo::{Repos, Silent};
-use build::{BuildId, Trigger};
+use std::sync::Arc;
+
+use build::{BuildId, Runs, Trigger};
 use clock::{Clock, Draw};
 use control::{Control, Id, NewJob, NewSite, Ports, Requested, Resumed, Site, SiteKind};
 use logging::{Field as _, Instrument as _};
@@ -26,7 +28,7 @@ use crate::reply::{Media, Payload, Reply, Request, Status};
 use crate::route::Call;
 use crate::view::{
     BuildView, DeployView, Enrolled, GrantView, KeyView, Listed, LiveView, Moved, Polled, Previewed, Removed,
-    ReportView, Reported, Requested as Asked, SiteView, Status as Overview, Suspended, Unpreviewed, Whoami,
+    ReportView, Reported, Requested as Asked, SiteView, Status as Overview, Suspended, Tailed, Unpreviewed, Whoami,
 };
 
 /// Who a request is, once its signature checked: someone, or a key waiting to be enrolled.
@@ -52,6 +54,7 @@ pub struct Api<P: Ports, C, K, D, R = Offline, T = Silent> {
     enrolments: Quota,
     pub(crate) dns: Dns<R>,
     pub(crate) repos: Option<Repos<T>>,
+    runs: Option<Arc<Runs>>,
 }
 
 impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw> Api<P, C, K, D>
@@ -75,6 +78,7 @@ where
             enrolments: Quota::new(Self::ENROLMENTS, Self::TRACKED),
             dns: Dns::new(Offline),
             repos: None,
+            runs: None,
         }
     }
 }
@@ -97,6 +101,7 @@ where
             enrolments: self.enrolments,
             dns: Dns::new(resolver),
             repos: self.repos,
+            runs: self.runs,
         }
     }
 
@@ -115,6 +120,7 @@ where
             enrolments: self.enrolments,
             dns: self.dns,
             repos,
+            runs: self.runs,
         }
     }
 
@@ -149,6 +155,14 @@ where
     #[must_use]
     pub fn with_schemes(mut self, schemes: Vec<Scheme>) -> Self {
         self.schemes = schemes;
+        self
+    }
+
+    /// The same API, answering for a build that runs from what `runs` holds (decision 0300). With
+    /// none, a build that has not ended has said nothing a call can read.
+    #[must_use]
+    pub fn with_runs(mut self, runs: Arc<Runs>) -> Self {
+        self.runs = Some(runs);
         self
     }
 
@@ -242,6 +256,7 @@ where
             Call::Build(site) => self.build(principal, site).await,
             Call::Log { site, build } => self.log(principal, site, build).await,
             Call::Live(build) => self.live(principal, build).await,
+            Call::Tail { site, build, from } => self.tail(principal, site, (build, from)).await,
             Call::Export { site, deploy } => self.export(principal, Route { site, deploy }).await,
             Call::Intake(site) => self.intake(principal, site, body).await,
             Call::Domains(site) => self.domains(principal, site).await,
@@ -264,6 +279,7 @@ where
             | Call::OrgShow(_)
             | Call::MemberAdd(_)
             | Call::MemberRole { .. }
+            | Call::OrgLeave(_)
             | Call::MemberOut { .. } => self.members(&principal, call, body).await,
             Call::Revoke(print) => self.revoke(&principal, &print).await,
             Call::Polled(id) => match principal.via.key() {
@@ -445,6 +461,31 @@ where
             return self.log(principal, site.id, build).await;
         }
         Ok(Reply::new(Status::Accepted, Media::Ndjson, Vec::new()))
+    }
+
+    /// `GET /v1/sites/{site}/builds/{build}/tail/{from}`: what the build said from event `from` on.
+    /// A build that ended answers from its stored log, one that runs from this process's registry,
+    /// and a build that has said nothing yet answers no events and says it is open.
+    async fn tail(
+        &self,
+        principal: Principal,
+        site: Id<SiteKind>,
+        (build, from): (BuildId, u64),
+    ) -> Result<Reply, Fault<P>> {
+        self.owned(principal, site).await?;
+        let job = self.control.job(build).await?.filter(|job| job.site == site).ok_or(Fault::NoLog)?;
+        let from = usize::try_from(from).unwrap_or(usize::MAX);
+        let tailed = if job.state.ended() {
+            let log = self.control.build_log(site, build).await?.ok_or(Fault::NoLog)?;
+            Tailed::stored(&log, from)
+        } else {
+            match self.runs.as_ref().and_then(|runs| runs.tail(build, from)) {
+                Some(tail) => Tailed::running(&tail),
+                None => Ok(Tailed::waiting(from)),
+            }
+        };
+        let tailed = tailed.map_err(|source| Fault::Control(control::Error::Log(source)))?;
+        Self::json(Status::Ok, &tailed)
     }
 
     /// `POST /v1/enrol`: an unsigned ask, answered with the code to type and the fingerprint to

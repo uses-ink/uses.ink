@@ -37,6 +37,7 @@ impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Tran
         match call {
             Call::OrgAdd => self.org_add(principal, body).await,
             Call::OrgShow(_) => self.org_show(principal).await,
+            Call::OrgLeave(_) => self.org_leave(principal).await,
             Call::MemberAdd(_) => self.member_add(principal, body).await,
             Call::MemberRole { account, .. } => self.member_role(principal, account, body).await,
             Call::MemberOut { account, .. } => self.member_out(principal, account).await,
@@ -103,6 +104,14 @@ impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Tran
         let seat = Seat { org: principal.account, by: principal.person, whom };
         self.control.remove_member(seat).await?;
         Self::json(Status::Ok, &Unmembered { org: principal.account, account: whom })
+    }
+
+    /// `DELETE /v1/orgs/{org}/membership`: the caller leaves. A member may always leave, whatever
+    /// their role, except as the organization's last owner, which is refused with `org.owner.last`
+    /// (decision 0302). The keys they approved stay with the organization.
+    pub(crate) async fn org_leave(&self, principal: &Principal) -> Result<Reply, Fault<P>> {
+        self.control.leave(principal.account, principal.person).await?;
+        Self::json(Status::Ok, &Unmembered { org: principal.account, account: principal.person })
     }
 
     /// `GET /v1/orgs/{org}/keys`: the organization's keys, each with whether the member who

@@ -13,6 +13,7 @@
 mod error;
 mod event;
 mod id;
+mod runs;
 mod port;
 mod source;
 mod tree;
@@ -20,6 +21,7 @@ mod tree;
 pub use error::Error;
 pub use event::{Event, Events, Relayed, Status, Tag, TagError, Trigger};
 pub use id::{BuildId, BuildIdError};
+pub use runs::{Keeping, Runs, Tail, Watched};
 pub use port::{Build, Built, Outcome, Request};
 pub use source::{Branch, Kind, Pin, Revision, RevisionError, Source};
 pub use tree::{Leaf, Tree, TreeError};

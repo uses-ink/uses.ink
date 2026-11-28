@@ -660,6 +660,44 @@ pub struct OrgMembers {
     pub members: Vec<MemberView>,
 }
 
+/// What a build has said from a position on (decision 0300): the events as JSON, where to ask
+/// next, and whether the build can still say more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tailed {
+    /// The events from the position asked for, each as the log stores it.
+    pub events: Vec<serde_json::Value>,
+    /// The position to ask for next.
+    pub next: u64,
+    /// Whether the build has not ended: asking again may find more.
+    pub open: bool,
+    /// How many events the server did not keep, because a build said more than it keeps.
+    #[serde(default)]
+    pub cut: u64,
+}
+
+impl Tailed {
+    /// A build that has said nothing a reader can have yet: no events, still open.
+    pub fn waiting(from: usize) -> Self {
+        Self { events: Vec::new(), next: u64::try_from(from).unwrap_or(u64::MAX), open: true, cut: 0 }
+    }
+
+    /// What a running build said: `tail`, and the build still open.
+    pub fn running(tail: &build::Tail) -> Result<Self, serde_json::Error> {
+        let events = tail.events.iter().map(serde_json::to_value).collect::<Result<Vec<_>, _>>()?;
+        Ok(Self { events, next: u64::try_from(tail.next).unwrap_or(u64::MAX), open: true, cut: tail.cut })
+    }
+
+    /// What a build that ended stored, from event `from` on.
+    pub fn stored(log: &[u8], from: usize) -> Result<Self, serde_json::Error> {
+        let mut all = Vec::new();
+        for line in log.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+            all.push(serde_json::from_slice::<serde_json::Value>(line)?);
+        }
+        let next = u64::try_from(all.len()).unwrap_or(u64::MAX);
+        Ok(Self { events: all.into_iter().skip(from).collect(), next, open: false, cut: 0 })
+    }
+}
+
 /// A member that was removed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unmembered {

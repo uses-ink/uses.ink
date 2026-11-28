@@ -33,6 +33,8 @@ pub enum Orgs {
     List(Server),
     /// Who is in an organization, and add, remove or change them.
     Member(Member),
+    /// Leave an organization. Its last owner cannot.
+    Leave(Whose),
 }
 
 /// `ink org create <NAME>`.
@@ -259,16 +261,16 @@ impl Render for Seated<'_> {
     }
 }
 
-/// A member who left.
+/// A member who left, or was taken out: the word says which.
 #[derive(Debug)]
-struct Left<'a>(&'a Unmembered);
+struct Left<'a>(&'a Unmembered, &'static str);
 
 impl Render for Left<'_> {
     fn render(&self, into: &mut Doc) {
         Record::new(0)
             .field("org", Line::new().with(Tone::Id, self.0.org.to_string()))
             .field("account", Line::new().with(Tone::Id, self.0.account.to_string()))
-            .field("state", Line::new().with(Tone::Good, "removed"))
+            .field("state", Line::new().with(Tone::Good, self.1))
             .render(into);
     }
 }
@@ -293,6 +295,13 @@ impl Orgs {
                 io.json(&OrgsOut { schema: "uses.orgs/v1", orgs: &items.items })?;
             }
             Self::Member(member) => return member.command.run(io, &preferences),
+            Self::Leave(whose) => {
+                let calls = whose.server.signed(&Process, &preferences)?;
+                let gone: Unmembered =
+                    calls.json(Method::DELETE, &format!("/v1/orgs/{}/membership", whose.org), Vec::new())?;
+                io.result(&Left(&gone, "left"))?;
+                io.json(&GoneOut { schema: "uses.org-left/v1", gone: &gone })?;
+            }
         }
         Ok(Exit::Done)
     }
@@ -334,7 +343,7 @@ impl Members {
                 let calls = removing.server.signed(&Process, preferences)?;
                 let path = format!("/v1/orgs/{}/members/{}", removing.org, removing.account);
                 let gone: Unmembered = calls.json(Method::DELETE, &path, Vec::new())?;
-                io.result(&Left(&gone))?;
+                io.result(&Left(&gone, "removed"))?;
                 io.json(&GoneOut { schema: "uses.org-removed/v1", gone: &gone })?;
             }
         }

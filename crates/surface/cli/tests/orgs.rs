@@ -206,3 +206,46 @@ fn the_account_screen_makes_an_organization_and_changes_who_is_in_it() {
     let after = owner.send(("GET", "/account"), "");
     assert!(after.body().contains("1 members") && !after.body().contains(&ann_id), "{}", after.body());
 }
+
+#[test]
+fn a_member_leaves_an_organization_and_its_last_owner_cannot() {
+    let server = Server::start("orgs-leave", &["--signup", "open", "--site-ttl", "0"]);
+    let machine = operator(&server);
+    let (ann, ann_id) = person(&server, "ann@example.org", 2);
+    let made = machine.ink(&["org", "create", "Garden club", "--json"]);
+    assert_eq!(made.code, 0, "{}", made.said());
+    let org = made.json()["id"].as_str().unwrap().to_owned();
+    let added = machine.ink(&["org", "member", "add", &org, &ann_id, "--role", "writer"]);
+    assert_eq!(added.code, 0, "{}", added.said());
+
+    // the only owner cannot leave, from the terminal or from the page, and nothing changes
+    let refused = machine.ink(&["org", "leave", &org]);
+    assert_eq!(refused.code, 5, "{}", refused.said());
+    assert!(refused.err.contains("org.owner.last") && refused.err.contains("fix"), "{}", refused.err);
+    let members = machine.ink(&["org", "member", "list", &org, "--json"]);
+    assert_eq!(members.json()["members"].as_array().unwrap().len(), 2, "{}", members.out);
+
+    // a writer leaves through the Account screen's form, which asks for no right to manage members
+    let before = ann.send(("GET", "/account"), "");
+    assert!(before.body().contains("action=\"/account/leaves\""), "{}", before.body());
+    let foreign = ann.send_with(("POST", "/account/leaves"), &[("Origin", "http://evil.example")], &format!("org={org}"));
+    assert_eq!(foreign.status(), "403", "a post from another origin changes nothing: {}", foreign.text);
+    let bad = ann.send(("POST", "/account/leaves"), "org=nope");
+    assert_eq!(bad.status(), "400", "{}", bad.text);
+    let left = ann.send(("POST", "/account/leaves"), &format!("org={org}"));
+    assert_eq!(left.status(), "303", "{}{}", left.text, server.said());
+    let after = ann.send(("GET", "/account"), "");
+    assert!(!after.body().contains("Garden club"), "{}", after.body());
+    let twice = ann.send(("POST", "/account/leaves"), &format!("org={org}"));
+    assert_eq!(twice.status(), "404", "{}", twice.text);
+    assert!(twice.body().contains("org.member.unknown"), "{}", twice.body());
+
+    // with a second owner the first may go, and the typed answer is the person who left
+    let again = machine.ink(&["org", "member", "add", &org, &ann_id, "--role", "owner"]);
+    assert_eq!(again.code, 0, "{}", again.said());
+    let gone = machine.ink(&["org", "leave", &org, "--json"]);
+    assert_eq!(gone.code, 0, "{}", gone.said());
+    assert_eq!(gone.json()["org"].as_str(), Some(org.as_str()), "{}", gone.out);
+    let listed = machine.ink(&["org", "list"]);
+    assert!(!listed.out.contains("Garden club"), "{}", listed.said());
+}

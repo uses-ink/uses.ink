@@ -66,6 +66,16 @@ pub enum Call {
         /// The build.
         build: BuildId,
     },
+    /// `GET /v1/sites/{site}/builds/{build}/tail/{from}`: what the build has said from event
+    /// `from` on, while it runs or after it ended (decision 0300).
+    Tail {
+        /// The site.
+        site: Id<SiteKind>,
+        /// The build.
+        build: BuildId,
+        /// The position of the first event wanted.
+        from: u64,
+    },
     /// `GET /v1/builds/{build}/log`: the live log of a build that runs, or its stored log once it
     /// ended. The site is the build's own, found by the call, so the call checks the right on it.
     Live(BuildId),
@@ -160,6 +170,8 @@ pub enum Call {
         /// The member.
         account: Id<AccountKind>,
     },
+    /// `DELETE /v1/orgs/{org}/membership`: the caller leaves the organization (decision 0302).
+    OrgLeave(Id<AccountKind>),
     /// `DELETE /v1/orgs/{org}/members/{account}`: remove a member.
     MemberOut {
         /// The organization.
@@ -325,6 +337,7 @@ impl Call {
             [] => by(&[(Method::Get, Self::Orgs), (Method::Post, Self::OrgAdd)]),
             [id] => by(&[(Method::Get, Self::OrgShow(org(id)?))]),
             [id, "members"] => by(&[(Method::Post, Self::MemberAdd(org(id)?))]),
+            [id, "membership"] => by(&[(Method::Delete, Self::OrgLeave(org(id)?))]),
             [id, "members", account] => {
                 let (org, account) = (org(id)?, member(account)?);
                 by(&[
@@ -354,9 +367,11 @@ impl Call {
     /// The organization a call is about by its own path: the one whose members it reads or changes.
     pub const fn org(&self) -> Option<Id<AccountKind>> {
         match self {
-            Self::OrgShow(org) | Self::MemberAdd(org) | Self::MemberRole { org, .. } | Self::MemberOut { org, .. } => {
-                Some(*org)
-            }
+            Self::OrgShow(org)
+            | Self::OrgLeave(org)
+            | Self::MemberAdd(org)
+            | Self::MemberRole { org, .. }
+            | Self::MemberOut { org, .. } => Some(*org),
             _ => None,
         }
     }
@@ -398,6 +413,15 @@ impl Call {
         })
     }
 
+    /// `builds/{build}/tail/{from}`: a build's events from one position on.
+    fn tailed(site: Id<SiteKind>, (build, from): (&str, &str), by: &Pick<'_>) -> Result<Self, RouteError> {
+        match (build.parse::<BuildId>(), from.parse::<u64>()) {
+            (Ok(build), Ok(from)) => by(&[(Method::Get, Self::Tail { site, build, from })]),
+            (Err(source), _) => Err(RouteError::Build { written: build.to_owned(), source }),
+            (_, Err(_)) => Err(RouteError::NoRoute { path: format!("builds/{build}/tail/{from}") }),
+        }
+    }
+
     /// The routes under one site: its noun, and what follows.
     fn nested(site: Id<SiteKind>, tail: &[&str], by: &Pick<'_>) -> Option<Result<Self, RouteError>> {
         Some(match tail {
@@ -415,6 +439,7 @@ impl Call {
                 Ok(build) => by(&[(Method::Get, Self::Log { site, build })]),
                 Err(source) => Err(RouteError::Build { written: (*build).to_owned(), source }),
             },
+            ["builds", build, "tail", from] => Self::tailed(site, (build, from), by),
             ["domains", rest @ ..] => return Self::domain(site, rest, by),
             ["repos"] => by(&[(Method::Get, Self::Repos(site))]),
             ["repos", "claim"] => by(&[(Method::Post, Self::Repo { site, step: RepoStep::Claim })]),
@@ -444,12 +469,13 @@ impl Call {
     /// calls that need none: asking to enrol, polling one's own ask, and knowing who one is.
     pub const fn needs(&self) -> Option<(Right, Option<Id<SiteKind>>)> {
         Some(match self {
-            Self::Sites | Self::Orgs | Self::OrgShow(_) | Self::Live(_) => (Right::Read, None),
+            Self::Sites | Self::Orgs | Self::OrgShow(_) | Self::OrgLeave(_) | Self::Live(_) => (Right::Read, None),
             Self::Add | Self::OrgAdd => (Right::Edit, None),
             Self::Status(site)
             | Self::Deploys(site)
             | Self::Builds(site)
             | Self::Log { site, .. }
+            | Self::Tail { site, .. }
             | Self::Bundle(site)
             | Self::Previews(site)
             | Self::Domains(site)
@@ -506,6 +532,7 @@ impl Call {
 
 impl logging::Kind for &Call {
     /// The route's name, with no site or build in it.
+    #[expect(clippy::too_many_lines, reason = "one arm for each call")]
     fn kind(self) -> &'static str {
         match self {
             Call::Sites => "sites",
@@ -518,6 +545,7 @@ impl logging::Kind for &Call {
             Call::Builds(_) => "builds",
             Call::Build(_) => "build",
             Call::Log { .. } | Call::Live(_) => "log",
+            Call::Tail { .. } => "tail",
             Call::Export { .. } => "export",
             Call::Intake(_) => "intake",
             Call::Domains(_) => "domains",
@@ -546,6 +574,7 @@ impl logging::Kind for &Call {
             Call::MemberAdd(_) => "member-add",
             Call::MemberRole { .. } => "member-role",
             Call::MemberOut { .. } => "member-out",
+            Call::OrgLeave(_) => "org-leave",
         }
     }
 }

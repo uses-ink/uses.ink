@@ -251,6 +251,14 @@ impl<P: Ports> Control<P> {
         Ok(())
     }
 
+    /// `account` leaves the organization: a member may always go, whatever their role, so the
+    /// right to manage members is not asked for. The last owner cannot, which is refused as
+    /// [`Refusal::LastOwner`] with the organization unchanged, and a person who is no member is
+    /// [`Refusal::NotMember`] (decision 0302). Keys the person approved stay with the organization.
+    pub async fn leave(&self, org: Id<AccountKind>, account: Id<AccountKind>) -> Result<(), Error<P>> {
+        self.remove_member(Seat { org, by: account, whom: account }).await
+    }
+
     /// The keys of the organization, each with whether the member who approved it still is one.
     pub async fn org_keys(&self, org: Id<AccountKind>) -> Result<Vec<OrgKey>, Error<P>> {
         self.org(org).await?.ok_or(Refusal::NoOrg { org })?;

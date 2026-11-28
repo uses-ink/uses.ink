@@ -108,8 +108,8 @@ pub enum Route {
     Act(Handle, Action),
     /// A form posted to `/account/sessions/<id>`: end one of the person's sessions.
     EndSession(Id<SessionKind>),
-    /// A form posted to `/account/orgs`, `members`, `roles` or `removals`: make an organization or
-    /// change who is in one.
+    /// A form posted to `/account/orgs`, `members`, `roles`, `removals` or `leaves`: make an
+    /// organization, change who is in one, or leave one.
     Seat(Seating),
 }
 
@@ -136,7 +136,7 @@ impl Route {
         }
         match (first, second, third) {
             (Some("account"), None, None) => get(Self::Account),
-            (Some("account"), Some(name @ ("orgs" | "members" | "roles" | "removals")), None) => match request.method {
+            (Some("account"), Some(name @ ("orgs" | "members" | "roles" | "removals" | "leaves")), None) => match request.method {
                 Method::Post => Seating::read(name, &request.body).map(Self::Seat),
                 Method::Get => Err(Failure::Method { used: Method::Get }),
             },
@@ -294,7 +294,8 @@ impl Path {
         Self("/logout".to_owned())
     }
 
-    /// The path a form posts to `/account/<change>`: `orgs`, `members`, `roles` or `removals`.
+    /// The path a form posts to `/account/<change>`: `orgs`, `members`, `roles`, `removals` or
+    /// `leaves`.
     pub fn seat(change: &'static str) -> Self {
         Self(format!("/account/{change}"))
     }

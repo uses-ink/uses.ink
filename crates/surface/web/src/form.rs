@@ -283,6 +283,11 @@ pub enum Seating {
         /// The member.
         account: Id<AccountKind>,
     },
+    /// The person leaves an organization.
+    Leave {
+        /// The organization.
+        org: Id<AccountKind>,
+    },
 }
 
 impl Seating {
@@ -324,6 +329,7 @@ impl Seating {
             }
             "roles" => Ok(Self::Regrade { org: id(Field::Org)?, account: id(Field::Account)?, role: role()? }),
             "removals" => Ok(Self::Remove { org: id(Field::Org)?, account: id(Field::Account)? }),
+            "leaves" => Ok(Self::Leave { org: id(Field::Org)? }),
             _ => Err(Failure::Unrouted { source: Unrouted::Path }),
         }
     }

@@ -217,6 +217,13 @@ const ORG_CHILDREN: &[Entry] = &[
         env: SITE_ENV,
         ..Entry::built("member", Group::Publish, "Who is in an organization")
     },
+    Entry {
+        detail: "Any member may leave, whatever their role. The keys you approved for the organization stay with it. The last owner cannot leave: make another member an owner first (`org.owner.last`).",
+        examples: &[Example { line: concat!("ink org leave ", site!()), about: "Leave the organization" }],
+        endings: AUTH,
+        env: SITE_ENV,
+        ..Entry::built("leave", Group::Publish, "Leave an organization")
+    },
 ];
 
 const ABUSE_CHILDREN: &[Entry] = &[

@@ -375,6 +375,10 @@ impl<A: Answers> Browser<'_, A> {
                 self.stepped().await?;
                 control.remove_member(role(*org, *account)).await?;
             }
+            Seating::Leave { org } => {
+                self.stepped().await?;
+                control.leave(*org, who).await?;
+            }
         }
         Ok(())
     }
