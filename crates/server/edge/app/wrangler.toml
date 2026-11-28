@@ -40,6 +40,15 @@ queue = "uses-ink-wake"
 name = "NONCES"
 class_name = "NonceObject"
 
+# the builds of one handle, one object per handle (decision 0281)
+[[durable_objects.bindings]]
+name = "BUILDS"
+class_name = "BuildObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["NonceObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["BuildObject"]

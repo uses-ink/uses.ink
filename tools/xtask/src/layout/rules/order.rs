@@ -31,17 +31,23 @@ impl Order {
         ("uses-ink-edge-conformance", &["uses-ink-edge", "uses-ink-model"]),
         // the nonce store: a pure state machine, and the Worker shell that puts it behind the wire (decision 0135)
         ("uses-ink-edge-object-nonce", &[]),
+        // the build object's state machine: pure, over the build port's typed events (decision 0281)
+        ("uses-ink-edge-object-build", &["uses-ink-build"]),
         // the product Worker: the serve path and the API over the Worker's adapters, and nothing else (decision 0201)
         (
             "uses-ink-edge-app",
             &[
                 "uses-ink-blob-r2",
+                "uses-ink-build",
+                "uses-ink-clock",
                 "uses-ink-control",
                 "uses-ink-db-d1",
                 "uses-ink-edge",
                 "uses-ink-edge-api",
                 "uses-ink-edge-control",
+                "uses-ink-edge-object-build",
                 "uses-ink-edge-worker",
+                "uses-ink-queue",
                 "uses-ink-queue-cf",
                 "uses-ink-queue-rows",
                 "uses-ink-secret-worker",
@@ -64,6 +70,7 @@ impl Order {
                 "uses-ink-edge-api",
                 "uses-ink-edge-conformance",
                 "uses-ink-edge-control",
+                "uses-ink-edge-object-build",
                 "uses-ink-edge-object-nonce",
                 "uses-ink-logging",
                 "uses-ink-model",

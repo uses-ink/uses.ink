@@ -58,6 +58,7 @@ impl Gate {
                     "uses-ink-queue-cf",
                     "uses-ink-mail-cf",
                     "uses-ink-watch-worker",
+                    "uses-ink-edge-object-build",
                     "uses-ink-edge-object-nonce",
                     "uses-ink-edge-worker",
                     "uses-ink-secret-seal",

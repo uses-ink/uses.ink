@@ -66,6 +66,9 @@ pub enum Call {
         /// The build.
         build: BuildId,
     },
+    /// `GET /v1/builds/{build}/log`: the live log of a build that runs, or its stored log once it
+    /// ended. The site is the build's own, found by the call, so the call checks the right on it.
+    Live(BuildId),
     /// `GET /v1/sites/{site}/export` and `GET /v1/sites/{site}/deploys/{deploy}/export`: the
     /// files of a deploy as a tar archive.
     Export {
@@ -289,6 +292,15 @@ impl Call {
                 return by(&[(Method::Post, Self::Report), (Method::Get, Self::Reports)]);
             }
             (Some(&"v1"), Some(&"orgs")) => return Self::orgs(method, rest, &by),
+            (Some(&"v1"), Some(&"builds")) => {
+                return match rest {
+                    [build, "log"] => match build.parse::<BuildId>() {
+                        Ok(build) => by(&[(Method::Get, Self::Live(build))]),
+                        Err(source) => Err(RouteError::Build { written: (*build).to_owned(), source }),
+                    },
+                    _ => Err(no_route()),
+                };
+            }
             (Some(&"v1"), Some(&noun @ ("enrol" | "keys"))) => {
                 return Self::credentials(noun, rest, &by).ok_or_else(no_route)?;
             }
@@ -432,7 +444,7 @@ impl Call {
     /// calls that need none: asking to enrol, polling one's own ask, and knowing who one is.
     pub const fn needs(&self) -> Option<(Right, Option<Id<SiteKind>>)> {
         Some(match self {
-            Self::Sites | Self::Orgs | Self::OrgShow(_) => (Right::Read, None),
+            Self::Sites | Self::Orgs | Self::OrgShow(_) | Self::Live(_) => (Right::Read, None),
             Self::Add | Self::OrgAdd => (Right::Edit, None),
             Self::Status(site)
             | Self::Deploys(site)
@@ -505,7 +517,7 @@ impl logging::Kind for &Call {
             Call::Resume(_) => "resume",
             Call::Builds(_) => "builds",
             Call::Build(_) => "build",
-            Call::Log { .. } => "log",
+            Call::Log { .. } | Call::Live(_) => "log",
             Call::Export { .. } => "export",
             Call::Intake(_) => "intake",
             Call::Domains(_) => "domains",

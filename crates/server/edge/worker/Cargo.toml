@@ -20,6 +20,7 @@ edge.workspace = true
 edge-api.workspace = true
 edge-conformance.workspace = true
 edge-control.workspace = true
+edge-object-build.workspace = true
 edge-object-nonce.workspace = true
 jiff.workspace = true
 logging.workspace = true

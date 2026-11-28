@@ -42,6 +42,21 @@ impl Hosted<'_> {
         Ok(())
     }
 
+    /// The test binaries that drive the running Worker, one at a time since they share its port.
+    const TESTS: [&'static str; 11] = [
+        "test",
+        "-p",
+        "uses-ink-cli",
+        "--test",
+        "hosted",
+        "--test",
+        "hosted_builds",
+        "--",
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1",
+    ];
+
     /// Builds, migrates, starts, and drives the Worker.
     pub(super) fn run(self, report: &mut Report) -> Result<(), Fault> {
         Packages { shell: self.shell }.install()?;
@@ -71,7 +86,7 @@ impl Hosted<'_> {
         let log = work.join("report.txt");
         let mut driver = self.shell.command(env!("CARGO"), self.shell.root());
         driver
-            .args(["test", "-p", "uses-ink-cli", "--test", "hosted", "--", "--ignored", "--nocapture"])
+            .args(Self::TESTS)
             .env("HOSTED_APP", krate.path())
             .env("HOSTED_STATE", &state)
             .env("HOSTED_PORT", Case::App.port()?.to_string())

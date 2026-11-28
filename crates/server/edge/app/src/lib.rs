@@ -7,9 +7,11 @@
 
 #![cfg(target_arch = "wasm32")]
 
+mod builds;
 mod object;
 mod product;
 
+pub use builds::BuildObject;
 pub use object::NonceObject;
 use product::Product;
 use worker::{Context, Env, Request, Response, Result, event};
@@ -18,7 +20,10 @@ use worker::{Context, Env, Request, Response, Result, event};
 #[event(fetch)]
 pub async fn fetch(request: Request, env: Env, _ctx: Context) -> Result<Response> {
     match Product::of(&env) {
-        Ok(product) => product.respond(request).await,
+        Ok(product) => match builds::Live::of(&request) {
+            Some(live) => live.respond(&product, &env, request).await,
+            None => product.respond(request).await,
+        },
         Err(error) => error.respond(),
     }
 }

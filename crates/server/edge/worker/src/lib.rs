@@ -16,6 +16,7 @@
 //! [`Serving::handle`]. [`Remote`] is `wasm32` only; the rest builds natively.
 
 mod api;
+mod builds;
 mod harness;
 mod nonce;
 mod schema;
@@ -25,6 +26,7 @@ mod serve;
 mod platform;
 
 pub use api::{Gate, Hosting, Pending, Pinned, Unready, Vars, Wired};
+pub use builds::{Begin, Building, Held, Live, Log, Settings, Streamed, Taken, Unset};
 pub use harness::Hosted;
 pub use nonce::{Answer, Malformed, Serving, Wire};
 pub use schema::Migrations;

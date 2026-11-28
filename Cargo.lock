@@ -6822,13 +6822,19 @@ dependencies = [
 name = "uses-ink-edge-app"
 version = "0.0.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "uses-ink-blob-r2",
+ "uses-ink-build",
+ "uses-ink-clock",
  "uses-ink-control",
  "uses-ink-db-d1",
  "uses-ink-edge",
  "uses-ink-edge-api",
  "uses-ink-edge-control",
+ "uses-ink-edge-object-build",
  "uses-ink-edge-worker",
+ "uses-ink-queue",
  "uses-ink-queue-cf",
  "uses-ink-queue-rows",
  "uses-ink-secret-worker",
@@ -6903,6 +6909,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uses-ink-edge-object-build"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "uses-ink-build",
+]
+
+[[package]]
 name = "uses-ink-edge-object-nonce"
 version = "0.0.0"
 
@@ -6930,6 +6945,7 @@ dependencies = [
  "uses-ink-edge-api",
  "uses-ink-edge-conformance",
  "uses-ink-edge-control",
+ "uses-ink-edge-object-build",
  "uses-ink-edge-object-nonce",
  "uses-ink-logging",
  "uses-ink-model",

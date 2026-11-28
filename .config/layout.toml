@@ -42,6 +42,7 @@ crates = [
     "uses-ink-edge-conformance",
     "uses-ink-edge-control",
     "uses-ink-edge-folder",
+    "uses-ink-edge-object-build",
     "uses-ink-edge-object-nonce",
     "uses-ink-edge-worker",
     "uses-ink-engine",
@@ -153,6 +154,10 @@ reason = "one file per port suite of the rig (db, blob, queue, secret, mail, non
 [[fanout.waive]]
 path = "crates/server/edge"
 reason = "the edge crate and its families: the runtimes (`axum`, `folder`), the API, the control plane, and the Worker side (`object/<name>` state machines, `worker` shell), each its own crate (decision 0135)"
+
+[[fanout.waive]]
+path = "crates/server/edge/worker/src"
+reason = "one folder per Worker-side concern (`api`, `builds`, `nonce`, `serve`), each beside the files it shares (decisions 0135, 0281)"
 
 [[fanout.waive]]
 path = "crates/core/config/src"
@@ -420,6 +425,11 @@ reason = "kept for decisions in flight on other branches; the dashboard data too
 
 [[decisions.gap]]
 first = "0264"
+last = "0279"
+reason = "kept for decisions in flight on other branches; the hosted builds took 0280"
+
+[[decisions.gap]]
+first = "0282"
 last = "0289"
 reason = "kept for decisions in flight on other branches; the painted look took 0290"
 

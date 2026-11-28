@@ -138,6 +138,30 @@ impl TryFrom<&Row> for Job {
     }
 }
 
+/// A request taken off the queue and not worked yet: whose builder it belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Routed {
+    /// The delivery, leased to whoever works it.
+    pub delivery: queue::Delivery,
+    /// The handle of the site the build is of: one builder at a time is held per handle.
+    pub handle: crate::Handle,
+    /// The build.
+    pub build: BuildId,
+}
+
+/// What taking a request for a handle's builder came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Received {
+    /// The queue was empty.
+    Idle,
+    /// A request for a build that can run, and whose builder it is.
+    Routed(Box<Routed>),
+    /// The request could not be worked and was removed from the queue.
+    Dropped(Dropped),
+}
+
 /// What working one request off the queue came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]

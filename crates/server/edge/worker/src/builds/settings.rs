@@ -1,0 +1,89 @@
+//! What the build object's variables say.
+
+use std::error::Error;
+use std::fmt;
+use std::time::Duration;
+
+use edge_object_build::{Backoff, LimitError, Limits};
+
+use crate::Vars;
+
+/// Why the settings of the build object are not usable.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Unset {
+    /// A variable is not a whole number of seconds or events.
+    Number {
+        /// Its name.
+        name: &'static str,
+        /// What the parser said.
+        source: std::num::ParseIntError,
+    },
+    /// The numbers do not make limits that can be.
+    Limits(LimitError),
+}
+
+impl fmt::Display for Unset {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Number { name, .. } => write!(out, "the variable {name} is not a whole number"),
+            Self::Limits(_) => out.write_str("the build limits are not usable"),
+        }
+    }
+}
+
+impl Error for Unset {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Number { source, .. } => Some(source),
+            Self::Limits(source) => Some(source),
+        }
+    }
+}
+
+/// The limits of a handle's builds and how long the queue is asked to hold a delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// The limits of the object's state machine.
+    pub limits: Limits,
+    /// How long a delivery is leased from the queue: a whole attempt and a margin, so the queue
+    /// does not hand a running build out again.
+    pub hold: Duration,
+}
+
+impl Settings {
+    /// What a delivery's lease is longer than the wall time by.
+    pub const MARGIN: Duration = Duration::from_secs(60);
+
+    /// The variables, by name, all optional: `BUILD_LEASE` and `BUILD_WALL` (seconds a build may
+    /// be silent, and run), `BUILD_BACKOFF` and `BUILD_BACKOFF_CAP` (seconds between attempts),
+    /// `BUILD_RING` and `BUILD_PAGE` (events kept, and sent in one read of the live log). The
+    /// number of `attempts` is the control plane's own (`Control::ATTEMPTS`), never a second count.
+    pub fn read(vars: &impl Vars, attempts: u32) -> Result<Self, Unset> {
+        let mut limits = Limits { attempts, ..Limits::DEFAULT };
+        let seconds = |name: &'static str, into: &mut Duration| -> Result<(), Unset> {
+            if let Some(text) = vars.var(name) {
+                *into = Duration::from_secs(text.trim().parse().map_err(|source| Unset::Number { name, source })?);
+            }
+            Ok(())
+        };
+        seconds("BUILD_LEASE", &mut limits.lease)?;
+        seconds("BUILD_WALL", &mut limits.wall)?;
+        seconds("BUILD_BACKOFF", &mut limits.backoff.base)?;
+        seconds("BUILD_BACKOFF_CAP", &mut limits.backoff.cap)?;
+        let count = |name: &'static str, into: &mut usize| -> Result<(), Unset> {
+            if let Some(text) = vars.var(name) {
+                *into = text.trim().parse().map_err(|source| Unset::Number { name, source })?;
+            }
+            Ok(())
+        };
+        count("BUILD_RING", &mut limits.ring)?;
+        count("BUILD_PAGE", &mut limits.page)?;
+        let limits = Limits {
+            backoff: Backoff { cap: limits.backoff.cap.max(limits.backoff.base), ..limits.backoff },
+            ..limits
+        };
+        let limits = limits.checked().map_err(Unset::Limits)?;
+        Ok(Self { limits, hold: limits.wall + Self::MARGIN })
+    }
+}

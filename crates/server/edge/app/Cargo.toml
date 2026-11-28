@@ -14,15 +14,21 @@ crate-type = ["cdylib", "rlib"]
 # everything is a Worker's: bindings and a request exist only inside one, so a native build is empty
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 blob-r2.workspace = true
+build.workspace = true
+clock.workspace = true
 control.workspace = true
 db-d1.workspace = true
 edge.workspace = true
 edge-api.workspace = true
 edge-control.workspace = true
+edge-object-build.workspace = true
 edge-worker.workspace = true
+queue.workspace = true
 queue-cf.workspace = true
 queue-rows.workspace = true
 secret-worker.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 wasm-bindgen.workspace = true
 worker = { workspace = true, features = ["queue"] }
 

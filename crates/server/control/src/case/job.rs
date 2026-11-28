@@ -13,7 +13,7 @@ use sea_query::{Expr, ExprTrait, Order, Query};
 
 use crate::deploy::{self, Published};
 use crate::id::{Id, Site as SiteKind};
-use crate::job::{self, Dropped, Job, Requested, State, Worked};
+use crate::job::{self, Dropped, Job, Received, Requested, Routed, State, Worked};
 use crate::{Control, Error, Event, Failed, NewPreview, Ports, Refusal, Slug, Unreadable, table};
 
 impl<P: Ports> Control<P> {
@@ -225,6 +225,69 @@ impl<P: Ports> Control<P> {
         };
         let span = logging::job!(claimed.job.id, claimed.job.site, claimed.delivery.attempt);
         self.attempt(builder, claimed).instrument(span).await
+    }
+
+    /// Takes the next request off the queue without working it, and says which handle's builder
+    /// it belongs to (decision 0280): a host that runs one build at a time per handle receives
+    /// here, hands the delivery to that handle's builder, and the builder calls
+    /// [`Control::work_delivery`]. A request that names nothing a plane can work is dropped and
+    /// said so, as [`Control::work`] does.
+    pub async fn receive(&self, now: Timestamp, lease: Duration) -> Result<Received, Error<P>> {
+        let Some(delivery) = self.ports.queue().receive(now, lease).await? else { return Ok(Received::Idle) };
+        let id = String::from_utf8_lossy(&delivery.body).parse::<BuildId>().ok();
+        let routed = match id {
+            Some(id) => match self.job(id).await? {
+                Some(job) if !job.state.ended() => match self.site(job.site).await {
+                    Ok(site) if site.state == crate::site::State::Active => Some(site.handle),
+                    Ok(_) | Err(Error::Refused(Refusal::NoSite { .. })) => None,
+                    Err(error) => return Err(error),
+                },
+                _ => None,
+            },
+            None => None,
+        };
+        match (routed, id) {
+            (Some(handle), Some(build)) => Ok(Received::Routed(Box::new(Routed { delivery, handle, build }))),
+            _ => Ok(Received::Dropped(self.drop_request(&delivery).await?)),
+        }
+    }
+
+    /// Works a delivery [`Control::receive`] gave, as [`Control::work`] works the one it takes.
+    /// The attempt the delivery carries is the queue's own count, so a build is never tried more
+    /// than [`Control::ATTEMPTS`] times however many builders hold it in turn.
+    pub async fn work_delivery<W: Build>(
+        &self,
+        builder: &W,
+        delivery: Delivery,
+        now: Timestamp,
+    ) -> Result<Worked, Failed<P, build::Error<W::Error>>>
+    where
+        P: 'static,
+    {
+        match self.claim(&delivery, now).await? {
+            Some(job) => {
+                let span = logging::job!(job.id, job.site, delivery.attempt);
+                self.attempt(builder, Claimed { delivery, job, now }).instrument(span).await
+            }
+            None => Ok(Worked::Dropped(self.drop_request(&delivery).await?)),
+        }
+    }
+
+    /// Ends a delivery the builder cannot finish: the job is given up the way a failed attempt
+    /// is, back to the queue after [`Control::RETRY`] while attempts remain, else `failed`. The
+    /// reaper of a handle's builder calls it for a build that crashed with nothing to say.
+    pub async fn give_back(&self, delivery: &Delivery, now: Timestamp) -> Result<(), Error<P>> {
+        let Some(id) = String::from_utf8_lossy(&delivery.body).parse::<BuildId>().ok() else {
+            self.drop_request(delivery).await?;
+            return Ok(());
+        };
+        match self.job(id).await? {
+            Some(job) if !job.state.ended() => self.give_up(delivery, &job, now).await,
+            _ => {
+                self.drop_request(delivery).await?;
+                Ok(())
+            }
+        }
     }
 
     /// The next request off the queue, claimed when it names a job that can run.

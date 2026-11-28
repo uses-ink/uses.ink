@@ -79,7 +79,7 @@ pub use id::{
     Account as AccountKind, Credential as CredentialKind, Enrolment as EnrolmentKind, Factor as FactorKind, Id,
     IdError, Kind, Report as ReportKind, Session as SessionKind, Site as SiteKind,
 };
-pub use job::{Dropped, Job, New as NewJob, Requested, State as JobState, Worked};
+pub use job::{Dropped, Job, New as NewJob, Received, Requested, Routed, State as JobState, Worked};
 pub use limits::{Amount, Budget, Limits, Spent};
 pub use listed::{Canonical, Listed};
 pub use migration::{Domain, Remembered, Treed};

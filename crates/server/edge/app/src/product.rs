@@ -134,6 +134,25 @@ impl Product {
         Ok(Self { api: Calls::new(wired, limits), host, serve: Serve::new(edge) })
     }
 
+    /// The API's answer to `request`, whatever its path: the builds' routes ask it who may read.
+    pub(crate) async fn call(&self, request: &mut Request) -> worker::Result<Response> {
+        if self.on_api(request)? {
+            self.api.respond(request).await
+        } else {
+            Ok(self.serve.respond(request).await?.response)
+        }
+    }
+
+    /// Whether `request` is for the API's host.
+    fn on_api(&self, request: &Request) -> worker::Result<bool> {
+        let url = request.url()?;
+        let authority = url.port().map_or_else(
+            || url.host_str().unwrap_or_default().to_owned(),
+            |port| format!("{}:{port}", url.host_str().unwrap_or_default()),
+        );
+        Ok(authority == self.host)
+    }
+
     /// Answers `request`: the API on its host, the serve path on every other.
     pub(crate) async fn respond(&self, mut request: Request) -> worker::Result<Response> {
         let url = request.url()?;

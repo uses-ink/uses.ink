@@ -10,7 +10,7 @@ use logging::{Field as _, Instrument as _};
 use model::git::Scheme;
 use serde::Serialize;
 
-use control::keys::{NewEnrolment, Poll, Target, UserCode, Why};
+use control::keys::{NewEnrolment, Poll, Right, Target, UserCode, Why};
 use db::Db;
 use sig::{KeyId, KeyType, Signed};
 
@@ -241,6 +241,7 @@ where
             Call::Builds(site) => self.builds(principal, site).await,
             Call::Build(site) => self.build(principal, site).await,
             Call::Log { site, build } => self.log(principal, site, build).await,
+            Call::Live(build) => self.live(principal, build).await,
             Call::Export { site, deploy } => self.export(principal, Route { site, deploy }).await,
             Call::Intake(site) => self.intake(principal, site, body).await,
             Call::Domains(site) => self.domains(principal, site).await,
@@ -427,6 +428,23 @@ where
         self.owned(principal, id).await?;
         let log = self.control.build_log(id, build).await?.ok_or(Fault::NoLog)?;
         Ok(Reply::new(Status::Ok, Media::Ndjson, log))
+    }
+
+    /// `GET /v1/builds/{build}/log`: the stored log of a build that ended, else `202` and an empty
+    /// body, which a host that holds the live log (the Worker's build object) answers instead.
+    /// The right to read is checked on the build's own site, which is how the caller's key reach
+    /// applies to a path that names no site.
+    async fn live(&self, principal: Principal, build: BuildId) -> Result<Reply, Fault<P>> {
+        let job = self.control.job(build).await?.ok_or(Fault::NoLog)?;
+        let site = self.owned(principal.clone(), job.site).await?;
+        let target = Target { account: principal.account, site: Some(site.id) };
+        if !principal.effective.allows(Right::Read, &target) {
+            return Err(Fault::Denied(Denied::Right { right: Right::Read, scope: "site" }));
+        }
+        if job.state.ended() {
+            return self.log(principal, site.id, build).await;
+        }
+        Ok(Reply::new(Status::Accepted, Media::Ndjson, Vec::new()))
     }
 
     /// `POST /v1/enrol`: an unsigned ask, answered with the code to type and the fingerprint to

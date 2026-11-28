@@ -1,0 +1,19 @@
+[package]
+name = "uses-ink-edge-object-build"
+description = "The per-handle build object's state machine, without a Worker in it: one build at a time, a lease, retries with backoff, the live log in a bounded ring, cancel and the reaper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+build.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
