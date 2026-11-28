@@ -1,5 +1,6 @@
 //! What a probe of a host says, read into a [`Snapshot`].
 
+use std::error::Error;
 use std::fmt;
 use std::num::{ParseIntError, TryFromIntError};
 use std::time::Duration;
@@ -22,6 +23,9 @@ pub(crate) struct Snapshot {
     pub(crate) now: u64,
     pub(crate) jobs: Vec<JobRow>,
     pub(crate) holders: Vec<Holder>,
+    /// Job lines the probe printed that could not be read, with why: one bad job directory is
+    /// shown, and does not fail the probe.
+    pub(crate) unread: Vec<String>,
     /// Seconds a wake is expected to take, when the host does not answer and can be woken.
     pub(crate) asleep: Option<u64>,
     /// Seconds placement adds to this host's expected finish ([`Host::handicap`]).
@@ -107,6 +111,7 @@ struct Found {
     free: u32,
     jobs: Vec<JobRow>,
     holders: Vec<Holder>,
+    unread: Vec<String>,
 }
 
 impl Found {
@@ -133,9 +138,14 @@ impl Found {
             "holder" => {
                 self.holders.push(Holder::read(rest).ok_or_else(|| ReadFault::Unknown { line: line.to_owned() })?);
             }
-            "job" => {
-                self.jobs.push(JobRow::read(rest).map_err(|fault| ReadFault::Job { line: line.to_owned(), fault })?);
-            }
+            "job" => match JobRow::read(rest) {
+                Ok(row) => self.jobs.push(row),
+                Err(fault) => {
+                    let fault = ReadFault::Job { line: line.to_owned(), fault };
+                    self.unread
+                        .push(format!("{fault}: {}", fault.source().map_or_else(String::new, ToString::to_string)));
+                }
+            },
             _ => return Err(ReadFault::Unknown { line: line.to_owned() }),
         }
         Ok(())
@@ -158,10 +168,35 @@ impl Found {
             now: self.now.ok_or_else(|| missing("now"))?,
             jobs: self.jobs,
             holders: self.holders,
+            unread: self.unread,
             asleep: None,
             handicap: host.handicap.0,
             cap: host.test_threads,
         })
+    }
+}
+
+impl Snapshot {
+    /// The jobs that are not done, and the job lines that could not be read.
+    fn write_jobs(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for job in self.jobs.iter().filter(|job| !matches!(job.state, JobState::Done { .. })) {
+            let age = self.now.saturating_sub(job.at);
+            let state = match job.state {
+                JobState::Queued => "queued",
+                JobState::Running => "running",
+                JobState::Lost => "lost",
+                JobState::Unknown => "unknown",
+                JobState::Done { .. } => "done",
+            };
+            write!(out, "\n  {} {state} for {age} s: {}", job.id, job.shown)?;
+            if let Some(line) = &job.quoted {
+                write!(out, " (probe said `{line}`)")?;
+            }
+        }
+        for note in &self.unread {
+            write!(out, "\n  unread: {note}")?;
+        }
+        Ok(())
     }
 }
 
@@ -180,16 +215,7 @@ impl fmt::Display for Snapshot {
             "{}: {} {} cores, load {}, slots {}/{} busy, {} queued, {golden}",
             self.name, self.arch, self.cores, self.load, self.busy, self.slots, self.queued
         )?;
-        for job in self.jobs.iter().filter(|job| !matches!(job.state, JobState::Done { .. })) {
-            let age = self.now.saturating_sub(job.at);
-            let state = match job.state {
-                JobState::Queued => "queued",
-                JobState::Running => "running",
-                JobState::Lost => "lost",
-                JobState::Done { .. } => "done",
-            };
-            write!(out, "\n  {} {state} for {age} s: {}", job.id, job.shown)?;
-        }
+        self.write_jobs(out)?;
         for holder in &self.holders {
             let age = self.now.saturating_sub(holder.since);
             write!(out, "\n  slot {} held by pid {} for {age} s", holder.slot, holder.pid)?;
@@ -334,9 +360,11 @@ job petal.19e queued 1699990000 cargo xtask check lint
 
     #[test]
     fn a_bad_probe_is_an_error_not_a_guess() {
-        for bad in ["", "now x", "now 1\nwhat 1", "now 1\narch x86_64\ncores 4\nload 1\nslots 1\njob a b c"] {
+        for bad in ["", "now x", "now 1\nwhat 1"] {
             assert!(Snapshot::read(&host("petal"), bad).is_err(), "{bad:?}");
         }
+        let odd = Snapshot::read(&host("petal"), "now 1\narch x86_64\ncores 4\nload 1\nslots 1\njob a b c").unwrap();
+        assert_eq!((odd.jobs.len(), odd.unread.len()), (0, 1), "a bad job line is shown, not fatal");
     }
 
     #[test]

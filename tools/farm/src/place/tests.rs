@@ -20,6 +20,7 @@ fn snap(name: &str, [slots, busy, queued, load]: [u32; 4]) -> Snapshot {
         now: 0,
         jobs: Vec::new(),
         holders: Vec::new(),
+        unread: Vec::new(),
         asleep: None,
         handicap: 0,
         cap: None,

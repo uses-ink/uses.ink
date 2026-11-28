@@ -82,6 +82,11 @@ fn a_running_build_shows_what_it_has_said_on_its_page_and_in_the_terminal() {
     assert!(!ended.body().contains("has not ended") && !ended.body().contains("http-equiv=\"refresh\""));
     let status = machine.ink(&["status", "--json"]);
     assert!(status.json().get("doing").is_none(), "nothing runs now: {}", status.out);
+    let took = began.elapsed();
+    assert!(
+        took < BUDGET,
+        "the test took {took:?} of {BUDGET:?}; the pages and the server's boot dominate it, and {PAGES} is the knob"
+    );
 }
 
 #[test]

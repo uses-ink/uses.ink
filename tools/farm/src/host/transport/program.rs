@@ -17,7 +17,9 @@
 //!   may take a slot, the others wait, and a ticket whose pid is gone is removed by whoever
 //!   finds it. That is the whole queue: no daemon.
 //! - `D/jobs/<job>/`: `cmd`, `body` (pid), `started`, `pid` (of the command), `events`, `log`,
-//!   `rc` and `done` (`<rc> <seconds>`, written last).
+//!   `rc` (written whole by a rename, so a reader never sees it empty) and `done` (`<rc> <seconds>`, written
+//!   last; a code that is not a number is read as 70, and a `done` that is not two numbers is
+//!   reported `unknown` by the probe).
 //! - `D/locks/<workspace>.lock` and `D/<repo>/<workspace>/`: the synced trees.
 
 use std::fmt;
@@ -189,7 +191,9 @@ for name in $(ls -t "$dir/jobs" | head -n 40); do
   [ -d "$job" ] || continue
   shown=$(cat "$job/cmd" 2>/dev/null)
   body=$(cat "$job/body" 2>/dev/null)
-  if [ -f "$job/done" ]; then echo "job $name done $(stat -c %Y "$job/done") $(cat "$job/done") $shown"
+  if [ -f "$job/done" ]; then
+    if grep -Eqx -- '-?[0-9]+ [0-9]+' "$job/done"; then echo "job $name done $(stat -c %Y "$job/done") $(cat "$job/done") $shown"
+    else echo "job $name unknown $(stat -c %Y "$job/done") $shown"; fi
   elif [ -n "$body" ] && ! kill -0 "$body" 2>/dev/null; then echo "job $name lost $(stat -c %Y "$job/events") $shown"
   elif [ -f "$job/started" ]; then echo "job $name running $(cat "$job/started") $shown"
   else echo "job $name queued $(stat -c %Y "$job/events") $shown"; fi
@@ -306,14 +310,15 @@ fi
 ( FARM_JOB=$job timeout -k 15 "$limit" "$@" </dev/null >"$job/log" 2>&1 9>&- &
   echo $! > "$job/pid"
   wait $!
-  echo $? > "$job/rc" ) &
+  echo $? > "$job/.rc" && mv "$job/.rc" "$job/rc" ) &
 t=10
 while [ ! -f "$job/rc" ]; do
   gone && quit
   sleep "0.$(printf %03d "$t")"
   t=$((t * 2)); [ "$t" -le 250 ] || t=250
 done
-rc=$(cat "$job/rc")
+rc=$(cat "$job/rc" 2>/dev/null)
+case $rc in ''|*[!0-9]*) rc=70 ;; esac
 reap
 ran=$(($(now) - began))
 printf '%s %s\n' "$rc" "$ran" > "$job/done"
@@ -335,7 +340,9 @@ while [ ! -f "$job/done" ] && [ "$waited" -lt "$((limit * 1000))" ]; do
   waited=$((waited + t))
   t=$((t * 2)); [ "$t" -le 250 ] || t=250
 done
-if [ -f "$job/done" ]; then echo "@@farm:done $(cat "$job/done")"; else echo "@@farm:running"; fi
+if [ ! -f "$job/done" ]; then echo "@@farm:running"
+elif grep -Eqx -- '-?[0-9]+ [0-9]+' "$job/done"; then echo "@@farm:done $(cat "$job/done")"
+else echo "@@farm:lost"; fi
 "#
 );
 
@@ -467,6 +474,29 @@ mod tests {
             let status = Command::new("sh").arg("-n").arg("-c").arg(program.text()).status().unwrap();
             assert!(status.success(), "{}", program.name());
         }
+    }
+
+    #[test]
+    fn the_probe_prints_a_job_whose_done_is_not_two_numbers_as_unknown() {
+        let scratch = Scratch::new("probe");
+        let dir = scratch.0.join("farm");
+        for (name, done) in [("h.1", "124 1503\n"), ("h.2", " 1503\n"), ("h.3", "\n")] {
+            let job = dir.join("jobs").join(name);
+            std::fs::create_dir_all(&job).unwrap();
+            std::fs::write(job.join("done"), done).unwrap();
+            std::fs::write(job.join("cmd"), "cargo test").unwrap();
+        }
+        std::fs::create_dir_all(dir.join("queue")).unwrap();
+        std::fs::create_dir_all(dir.join("slots")).unwrap();
+        let out = Command::new("sh").args(["-c", Program::Probe.text(), "sh"]).arg(&dir).arg("1").output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let jobs: Vec<&str> = text.lines().filter(|line| line.starts_with("job ")).collect();
+        assert_eq!(jobs.iter().filter(|line| line.contains(" unknown ")).count(), 2, "{text}");
+        assert_eq!(
+            jobs.iter().filter(|line| line.contains(" done ") && line.contains(" 124 1503 ")).count(),
+            1,
+            "{text}"
+        );
     }
 
     /// A scratch farm directory with a repo `r` in it.

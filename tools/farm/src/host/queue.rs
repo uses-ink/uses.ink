@@ -13,6 +13,8 @@ pub(crate) struct JobRow {
     /// Seconds since the epoch: when it started, was queued or ended.
     pub(crate) at: u64,
     pub(crate) shown: String,
+    /// The probe's line, when it could not say how the job ended ([`JobState::Unknown`]).
+    pub(crate) quoted: Option<String>,
 }
 
 /// Where a listed job is.
@@ -27,6 +29,8 @@ pub(crate) enum JobState {
     },
     /// Its body died without a result.
     Lost,
+    /// It ended, and the host holds no exit code that is a number.
+    Unknown,
 }
 
 /// Who holds a busy slot: the body of the job that took it.
@@ -63,7 +67,8 @@ impl Holder {
 
 impl JobRow {
     /// Reads `<id> <state> <epoch> ...`: a finished job's rest is `<rc> <secs> <command>`, any
-    /// other's is the command.
+    /// other's is the command. A finished job whose code is not a number is [`JobState::Unknown`],
+    /// and keeps the line it was read from.
     pub(super) fn read(rest: &str) -> Result<Self, JobReadFault> {
         let mut words = rest.splitn(4, ' ');
         let id: JobId = words.next().unwrap_or("").parse().map_err(JobReadFault::Id)?;
@@ -74,15 +79,24 @@ impl JobRow {
             "queued" => (JobState::Queued, tail),
             "running" => (JobState::Running, tail),
             "lost" => (JobState::Lost, tail),
-            "done" => {
-                let mut parts = tail.splitn(3, ' ');
-                let code: i32 = parts.next().unwrap_or("").parse().map_err(JobReadFault::Int)?;
-                let ran: u64 = parts.next().unwrap_or("").parse().map_err(JobReadFault::Int)?;
-                (JobState::Done { code, ran: Duration::from_secs(ran) }, parts.next().unwrap_or(""))
-            }
+            "unknown" => (JobState::Unknown, tail),
+            "done" => Self::ended(tail),
             other => return Err(JobReadFault::State { given: other.to_owned() }),
         };
-        Ok(Self { id, state, at, shown: shown.to_owned() })
+        let quoted = (state == JobState::Unknown).then(|| rest.to_owned());
+        Ok(Self { id, state, at, shown: shown.to_owned(), quoted })
+    }
+
+    /// Reads `<rc> <secs> <command>`; with no number for `rc` the job ended in a way unknown.
+    fn ended(tail: &str) -> (JobState, &str) {
+        let mut parts = tail.splitn(3, ' ');
+        let code = parts.next().unwrap_or("").parse::<i32>();
+        let ran = parts.next().unwrap_or("").parse::<u64>();
+        match (code, ran) {
+            (Ok(code), Ok(ran)) => (JobState::Done { code, ran: Duration::from_secs(ran) }, parts.next().unwrap_or("")),
+            (Err(_), Ok(_)) => (JobState::Unknown, parts.next().unwrap_or("")),
+            _ => (JobState::Unknown, tail),
+        }
     }
 }
 
@@ -120,5 +134,36 @@ mod tests {
         let shown = Snapshot::read(&Host::local(), &gone).unwrap().to_string();
         assert!(shown.contains("gone") && shown.contains("wedged?"), "{shown}");
         assert!(Snapshot::read(&Host::local(), &PROBE.join("\n").replace("alive", "maybe")).is_err());
+    }
+
+    /// The line a host printed for a job killed by its timeout whose `rc` was read empty.
+    const EMPTY: &str = "job farm-a.1a222a2111c0 done 1795879479  1503 cargo nextest run --locked";
+
+    #[test]
+    fn a_job_with_an_empty_exit_is_unknown_and_quotes_its_line() {
+        let row = JobRow::read(EMPTY.strip_prefix("job ").unwrap()).unwrap();
+        assert_eq!(row.state, JobState::Unknown);
+        assert_eq!((row.at, row.shown.as_str()), (1_795_879_479, "cargo nextest run --locked"));
+        assert_eq!(row.quoted.as_deref(), EMPTY.strip_prefix("job "));
+        let junk = JobRow::read("farm-a.1a2 done 5 x y cargo check").unwrap();
+        assert_eq!((junk.state, junk.shown.as_str()), (JobState::Unknown, "x y cargo check"));
+    }
+
+    #[test]
+    fn one_unreadable_job_line_does_not_fail_the_probe() {
+        let text =
+            format!("{}\n{EMPTY}\njob not-a-job done 1 0 1 x\njob farm-a.1a2 done 5 0 7 cargo check", PROBE.join("\n"));
+        let snap = Snapshot::read(&Host::local(), &text).unwrap();
+        assert_eq!(snap.jobs.len(), 2);
+        assert_eq!(snap.jobs.first().map(|job| job.state), Some(JobState::Unknown));
+        assert_eq!(
+            snap.jobs.get(1).map(|job| job.state),
+            Some(JobState::Done { code: 0, ran: Duration::from_secs(7) })
+        );
+        let [bad] = snap.unread.as_slice() else { panic!("{:?}", snap.unread) };
+        assert!(bad.contains("job not-a-job done 1 0 1 x"), "{bad}");
+        let shown = snap.to_string();
+        assert!(shown.contains("unknown") && shown.contains("1795879479  1503"), "{shown}");
+        assert!(shown.contains("not-a-job"), "{shown}");
     }
 }

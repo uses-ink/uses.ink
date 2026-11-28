@@ -184,6 +184,7 @@ impl Snapshot {
             now: 0,
             jobs: Vec::new(),
             holders: Vec::new(),
+            unread: Vec::new(),
             asleep: Some(cost.0),
             handicap: host.handicap.0,
             cap: host.test_threads,
