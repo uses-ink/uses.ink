@@ -3,10 +3,11 @@
 
 use std::fmt;
 
+use control::passkeys::Relying;
 use control::signin::{Expiry, Settings, SignIn, Signup, Ttl};
 use db::Db;
 use edge_api::door::Config;
-use edge_api::{Jar, Outbox, Rate, Rates};
+use edge_api::{Jar, Name, Outbox, Passing, Rate, Rates};
 use mail::{Address, LinkBase};
 
 use crate::api::reading::Reading;
@@ -85,6 +86,10 @@ pub struct Entering {
     origins: Vec<String>,
     window: Option<Ttl>,
     mailing: Mailing,
+    relying: Relying,
+    ceremony: Jar,
+    challenges: Option<Rate>,
+    recoveries: Option<Rate>,
 }
 
 impl Entering {
@@ -97,7 +102,8 @@ impl Entering {
     /// hosted product takes anyone who can read their mail), `RATE_ADDRESS` and `RATE_SOURCE` (as
     /// `5/1h`), `RATE_TRACKED`, `OUTBOX`, `LOGIN_GET` (`true` makes `GET` of a link sign in),
     /// `ALLOW_ORIGIN` (more origins a cookie route takes, comma apart), `STEP_UP` (how recent a
-    /// passkey must be), and the mail: `MAIL_URL`, `MAIL_FROM` and `MAIL_TOKEN`.
+    /// passkey must be), the mail: `MAIL_URL`, `MAIL_FROM` and `MAIL_TOKEN`, and passkeys: `RP_ID`,
+    /// `RP_ORIGIN`, `CHALLENGE_LIMIT` and `RECOVERY_LIMIT` (as `5/1h`).
     pub(crate) fn read<V: Vars>(reading: &Reading<'_, V>, site: &str, api: &str) -> Result<Self, Unready> {
         let secure = Self::secure(site)?;
         let scheme = site.split_once("://").map_or("https", |(scheme, _)| scheme);
@@ -106,15 +112,7 @@ impl Entering {
             None => format!("{scheme}://{api}/login").parse().map_err(Unready::invalid("LOGIN_BASE"))?,
         };
         let jar = Jar::new(None, "/", secure).map_err(Unready::invalid("ORIGIN"))?;
-        let mut rates = Rates::default();
-        for (name, field) in [("RATE_ADDRESS", &mut rates.address), ("RATE_SOURCE", &mut rates.source)] {
-            if let Some(rate) = reading.parsed::<Rate>(name)? {
-                *field = rate;
-            }
-        }
-        if let Some(tracked) = reading.number("RATE_TRACKED")? {
-            rates.tracked = usize::try_from(tracked).map_err(Unready::invalid("RATE_TRACKED"))?;
-        }
+        let rates = Self::rates(reading)?;
         let capacity = match reading.number("OUTBOX")? {
             Some(capacity) => usize::try_from(capacity).map_err(Unready::invalid("OUTBOX"))?,
             None => Self::OUTBOX,
@@ -135,7 +133,45 @@ impl Entering {
             origins,
             window: reading.parsed::<Ttl>("STEP_UP")?,
             mailing: Mailing::new(url, from, reading.optional("MAIL_TOKEN")),
+            relying: Self::party(reading, scheme, api)?,
+            ceremony: Self::ceremony(secure)?,
+            challenges: reading.parsed::<Rate>("CHALLENGE_LIMIT")?,
+            recoveries: reading.parsed::<Rate>("RECOVERY_LIMIT")?,
         })
+    }
+
+    /// Who passkeys are made for: `RP_ID` (the API host without its port when it is not set) and
+    /// the origins `RP_ORIGIN` lists, comma apart (the API's own origin when it is not set).
+    fn party<V: Vars>(reading: &Reading<'_, V>, scheme: &str, api: &str) -> Result<Relying, Unready> {
+        let host = api.rsplit_once(':').map_or(api, |(host, _)| host).to_ascii_lowercase();
+        let id = reading.optional("RP_ID").unwrap_or(host);
+        let origins = reading.optional("RP_ORIGIN").map_or_else(
+            || vec![format!("{scheme}://{api}")],
+            |text| text.split(',').map(|origin| origin.trim().to_owned()).collect(),
+        );
+        let listed: Vec<&str> = origins.iter().map(String::as_str).collect();
+        Relying::new(&id, "uses.ink", &listed).map_err(Unready::invalid("RP_ID"))
+    }
+
+    /// The ceremony cookie: beside the session cookie, with a name of its own.
+    fn ceremony(secure: bool) -> Result<Jar, Unready> {
+        let name = if secure { "__Host-ink-ceremony" } else { "ink-ceremony" };
+        let name = name.parse::<Name>().map_err(Unready::invalid("ORIGIN"))?;
+        Jar::new(Some(name), "/", secure).map_err(Unready::invalid("ORIGIN"))
+    }
+
+    /// The limits on asking for links: `RATE_ADDRESS` and `RATE_SOURCE` (as `5/1h`) and `RATE_TRACKED`.
+    fn rates<V: Vars>(reading: &Reading<'_, V>) -> Result<Rates, Unready> {
+        let mut rates = Rates::default();
+        for (name, field) in [("RATE_ADDRESS", &mut rates.address), ("RATE_SOURCE", &mut rates.source)] {
+            if let Some(rate) = reading.parsed::<Rate>(name)? {
+                *field = rate;
+            }
+        }
+        if let Some(tracked) = reading.number("RATE_TRACKED")? {
+            rates.tracked = usize::try_from(tracked).map_err(Unready::invalid("RATE_TRACKED"))?;
+        }
+        Ok(rates)
     }
 
     /// The lifetimes of links and sessions, and who may make an account.
@@ -184,6 +220,26 @@ impl Entering {
             outbox: self.outbox.clone(),
             reveals: self.reveals,
         }
+    }
+
+    /// How the passkey routes are set up: the cookies and who passkeys are made for.
+    pub fn passing(&self) -> Passing {
+        Passing { session: self.jar.clone(), ceremony: self.ceremony.clone(), relying: self.relying.clone() }
+    }
+
+    /// Who passkeys are made for.
+    pub const fn relying(&self) -> &Relying {
+        &self.relying
+    }
+
+    /// The rate of starting a passkey sign-in, per source, when one is set.
+    pub const fn challenges(&self) -> Option<Rate> {
+        self.challenges
+    }
+
+    /// The rate of spending recovery codes, per source, when one is set.
+    pub const fn recoveries(&self) -> Option<Rate> {
+        self.recoveries
     }
 
     /// The origins a cookie route takes a state-changing request from, besides the link's.

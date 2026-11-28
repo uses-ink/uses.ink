@@ -7936,13 +7936,12 @@ dependencies = [
 [[package]]
 name = "webauthn-rs-core"
 version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d13e555c106095051abd70415b88546a0d3757a7990e05b4659b4fba19e46ac"
 dependencies = [
  "base64 0.21.7",
  "crypto-glue",
  "der-parser",
  "hex",
+ "js-sys",
  "nom 7.1.3",
  "rand 0.10.4",
  "rand_chacha 0.10.0",

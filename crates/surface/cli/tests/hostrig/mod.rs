@@ -156,8 +156,24 @@ pub struct Wire {
 }
 
 impl Wire {
-    /// One call, answered in full.
-    pub fn send(&self, host: &str, (method, target): (&str, &str), (extra, body): (&[(&str, &str)], &[u8])) -> Got {
+    /// One call, answered in full. A Worker whose nonce object just started takes no signed call
+    /// for the skew, and says so with `auth.server.restarting`: a call that is not signed is made
+    /// again until that is over (a signed one is signed again by its caller, as a stale signature
+    /// would be refused for its time).
+    pub fn send(&self, host: &str, route: (&str, &str), content: (&[(&str, &str)], &[u8])) -> Got {
+        let mut got = self.once(host, route, content);
+        for _ in 0..40 {
+            let signed = content.0.iter().any(|(name, _)| name.eq_ignore_ascii_case("authorization"));
+            if signed || got.status != 503 || !got.text().contains("auth.server.restarting") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            got = self.once(host, route, content);
+        }
+        got
+    }
+
+    fn once(&self, host: &str, (method, target): (&str, &str), (extra, body): (&[(&str, &str)], &[u8])) -> Got {
         let started = Instant::now();
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();

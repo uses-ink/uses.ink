@@ -8,12 +8,13 @@ use std::fmt;
 use authority_dns::Resolver;
 use authority_forge::Limits as Forges;
 use clock::{Clock, Draw};
+use control::passkeys::Registry;
 use control::{AccountKind, Control, Id, NewAccount, Origin, Ports, Refusal};
 use db::Db;
 use edge_api::view::Problem;
 use edge_api::{
-    Answers, Api, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing, Status,
-    Window,
+    Answers, Api, Ceremonies, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing,
+    Status, Webauthn, Window,
 };
 use edge_control::Settings as Lookup;
 use jiff::Timestamp;
@@ -206,7 +207,12 @@ impl Hosting {
     /// The API over `ports`, whose rows are `db`, remembering signatures in `nonces` (one store
     /// for the API's, one for the webhooks') and reading time and randomness from `clocks`, whose
     /// third part is the resolver that reads the proof records of custom domains.
-    pub fn wire<P, N, K, D, R>(self, stores: (P, P::Db), nonces: (N, N), clocks: (K, D, R)) -> Wired<P, N, K, D, R>
+    pub fn wire<P, N, K, D, R>(
+        self,
+        stores: (P, P::Db),
+        nonces: (N, N),
+        clocks: (K, D, R),
+    ) -> Result<Wired<P, N, K, D, R>, Unready>
     where
         P: Ports + Clone + 'static,
         P::Db: Db + Clone,
@@ -233,25 +239,37 @@ impl Hosting {
         let api = self.keying.enrolments().into_iter().fold(api, Api::with_enrolments).with_resolver(resolver);
         let hooks = Hooks::new(control(), nonces.1, clocks.clone(), (Forges::default(), Previews::DEFAULT));
         let door = Door::new(self.entering.entry(db.clone()), clocks.clone(), enrol_door, self.entering.config())
-            .with_roster(control::Roster::new(db));
+            .with_roster(control::Roster::new(db.clone()));
         let door = self.entering.origins().iter().fold(door, |door, origin| door.with_origin(origin.as_str()));
-        Wired {
-            calls: Gate::new(Routed::new(Routed::new(api, hooks), door)),
+        let passkeys = Webauthn::new(self.entering.relying().clone()).map_err(Unready::invalid("RP_ORIGIN"))?;
+        let gates = Ceremonies::new(
+            (self.entering.entry(db.clone()), Registry::new(db)),
+            clocks.clone(),
+            passkeys,
+            self.entering.passing(),
+        );
+        let gates = self.entering.challenges().into_iter().fold(gates, Ceremonies::with_challenges);
+        let gates = self.entering.recoveries().into_iter().fold(gates, Ceremonies::with_recoveries);
+        Ok(Wired {
+            calls: Gate::new(Routed::new(Routed::new(Routed::new(api, hooks), door), gates)),
             control: control(),
             owner,
             clock: clocks.0,
             ready: Cell::new(false),
             limits: self.limits,
             api: self.api,
-        }
+        })
     }
 }
 
 /// The routes the API answers: signed calls and webhooks, behind the pending ones.
 type Routes<P, N, K, D, R> = Gate<
     Routed<
-        Routed<Api<P, Signatures<<P as Ports>::Db, K, Pinned, N>, K, D, R>, Hooks<P, N, K, D>>,
-        Door<<P as Ports>::Db, K, D>,
+        Routed<
+            Routed<Api<P, Signatures<<P as Ports>::Db, K, Pinned, N>, K, D, R>, Hooks<P, N, K, D>>,
+            Door<<P as Ports>::Db, K, D>,
+        >,
+        Ceremonies<<P as Ports>::Db, K, D, Webauthn>,
     >,
 >;
 
@@ -320,7 +338,7 @@ impl<P: Ports + 'static, N, K: Clock, D, R> Wired<P, N, K, D, R> {
 impl<P, N, K, D, R> Answers for Wired<P, N, K, D, R>
 where
     P: Ports + Clone + 'static,
-    P::Db: Db,
+    P::Db: Db + Clone,
     N: Nonces,
     K: Clock + Clone,
     D: Draw + Clone,

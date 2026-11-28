@@ -33,7 +33,7 @@ Three findings:
 
 - **Registration traps as shipped.** `webauthn-rs-core` calls `SystemTime::now()`, which panics on
   `wasm32-unknown-unknown` ("time not implemented"), so `finish_registration` stops the Worker; the
-  sign-in does not read the clock. A copy of 0.6.2 under `spikes/hosted/vendor/` that reads
+  sign-in does not read the clock. A copy of 0.6.2 under `vendor/` (moved there from the spike folder by 0273) that reads
   `Date.now()` there (one `Clock` type, two call sites) passes. W2 carries it as a `[patch]` of the
   workspace until upstream takes the same change; the alternative is to verify registrations in a
   native service.

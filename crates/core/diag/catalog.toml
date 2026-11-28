@@ -1063,7 +1063,7 @@ severity = "error"
 fault = "operator"
 fields = { reason = "text" }
 message = "the hosted Worker does not answer this yet: {reason}"
-fix = "use the signed API under `/v1` with `ink`; the dashboard, sign-in, passkeys and builds of the hosted Worker are planned (decision 0201)"
+fix = "use the signed API under `/v1` with `ink`; the pages of the dashboard on the hosted Worker are planned (decision 0274)"
 
 [diagnostic."worker.build.pending"]
 severity = "error"

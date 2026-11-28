@@ -145,7 +145,9 @@ impl Product {
         let lookup = hosting.lookup();
         let post = Rc::new(Post::new(hosting.entering().mailing(), hosting.entering().outbox().clone()));
         let resolver = Doh::new(Fetched, hosting.resolver());
-        let wired = hosting.wire((Arc::clone(&ports), db), (nonces()?, nonces()?), (Platform, Platform, resolver));
+        let wired = hosting
+            .wire((Arc::clone(&ports), db), (nonces()?, nonces()?), (Platform, Platform, resolver))
+            .map_err(Unstarted::Variables)?;
         let builds = Rc::new(Pass::new(Control::new(Arc::clone(&ports), origin.clone()), Arc::clone(&ports), Platform));
         let sites = Sited::new(Control::new(ports, origin), Platform, &lookup);
         let edge = Edge::new(sites, Stored::new(R2::new(bucket()?)), Limits::default()).map_err(Unstarted::Edge)?;

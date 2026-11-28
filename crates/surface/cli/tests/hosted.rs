@@ -15,6 +15,8 @@
     reason = "tests stop at the first surprise"
 )]
 
+#[path = "../../../server/edge/api/tests/support/authenticator.rs"]
+mod authenticator;
 mod hostrig;
 mod keyed;
 
@@ -23,6 +25,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use authenticator::Authenticator;
 use hostrig::{Browser, Dev, Got, Laptop, Mailbox, Ran, Told, Wire, Zone, tarred};
 use serde_json::{Value, json};
 use sig::{Seed, Signer};
@@ -106,8 +109,6 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
         "{}",
         pending.text()
     );
-    let session = wire.send(&audience, ("POST", "/v1/passkeys/start"), (&[], b"{}"));
-    assert_eq!(session.status, 501, "{}", session.text());
     said.push(format!("e2e not-yet route answered 501 in {} ms", pending.millis));
 
     // a key asks to be enrolled: it waits for a person, who cannot sign in on the Worker yet
@@ -291,8 +292,7 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     let init = laptop.ink(&["init", "--handle", "garden", "--json"]);
     assert_eq!(init.code, 0, "{}\n{}", init.said(), dev.said());
     let theirs = init.json()["site"].as_str().unwrap().to_owned();
-    let listed =
-        wire.send(&audience, ("GET", "/v1/sites"), (&[("Authorization", &sign("GET", "/v1/sites", b""))], b""));
+    let listed = signed(("GET", "/v1/sites"), b"");
     assert_eq!(listed.status, 200, "{}", listed.text());
     assert!(listed.text().contains("diary") && !listed.text().contains("garden"), "{}", listed.text());
     let own = laptop.ink(&["key", "list", "--json"]).json();
@@ -302,7 +302,7 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     let asked = wire.send(&audience, ("POST", "/v1/enrol"), (&[], ask.to_string().as_bytes()));
     assert_eq!(asked.status, 201, "{}", asked.text());
     let waiting = format!("/v1/approve/{}", asked.json()["user_code"].as_str().unwrap());
-    let by_key = wire.send(&audience, ("GET", &waiting), (&[("Authorization", &sign("GET", &waiting, b""))], b""));
+    let by_key = signed(("GET", &waiting), b"");
     assert_eq!(by_key.status, 401, "{}", by_key.text());
     let nobody = Browser::new(&wire, &audience).send(("GET", &waiting), "");
     assert_eq!(nobody.status, 401, "{}", nobody.text());
@@ -362,6 +362,44 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     said.push(format!("e2e the pushed site was served in {} ms", served.millis));
     let again = folder.ink(&["push", "--wait", "60"]);
     assert_eq!(again.code, 0, "pushing the same tree twice is quiet: {}", again.said());
+
+    // a passkey is registered by a person signed in by mail, and signs them in again
+    let (origin, rp) = (format!("http://{audience}"), "api.localhost");
+    let phone = Authenticator::synced(1, &origin, rp);
+    let elsewhere = Authenticator::synced(2, "https://evil.example", rp);
+    let asked = owner.send(("POST", "/v1/passkeys/options"), &json!({ "label": "x" }).to_string());
+    let forged = elsewhere.create(&asked.json());
+    let refused = owner.send(("POST", "/v1/passkeys"), &json!({ "label": "x", "credential": forged }).to_string());
+    assert!(refused.status >= 400 && refused.status < 500, "an origin claimed in the client data: {}", refused.text());
+    let options = owner.send(("POST", "/v1/passkeys/options"), &json!({ "label": "phone" }).to_string());
+    assert_eq!(options.status, 200, "{}\n{}", options.text(), dev.said());
+    assert_eq!(options.json()["rp"]["id"], rp);
+    let handle = sig::Base64::decode_vec(options.json()["user"]["id"].as_str().unwrap()).unwrap();
+    let registering = std::time::Instant::now();
+    let credential = phone.create(&options.json());
+    let added =
+        owner.send(("POST", "/v1/passkeys"), &json!({ "label": "phone", "credential": credential }).to_string());
+    assert_eq!(added.status, 201, "registration passes in workerd: {}\n{}", added.text(), dev.said());
+    said.push(format!("e2e a passkey was registered in {} ms", registering.elapsed().as_millis()));
+    let listed = owner.send(("GET", "/v1/passkeys"), "").json();
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    assert!(listed[0].get("key").is_none(), "no key material in the list: {listed}");
+    let mut fresh = Browser::new(&wire, &audience);
+    let signing = std::time::Instant::now();
+    let challenge = fresh.send(("POST", "/v1/passkeys/challenge"), "");
+    assert_eq!(challenge.status, 200, "{}\n{}", challenge.text(), dev.said());
+    let credential = phone.get(&challenge.json(), &handle);
+    let signed = fresh.send(("POST", "/v1/passkeys/session"), &json!({ "credential": credential }).to_string());
+    assert_eq!(signed.status, 200, "sign-in passes in workerd: {}\n{}", signed.text(), dev.said());
+    assert_eq!(fresh.send(("GET", "/v1/session"), "").status, 200, "the passkey's session is a cookie");
+    said.push(format!("e2e a passkey signed in in {} ms", signing.elapsed().as_millis()));
+    let mut again = Browser::new(&wire, &audience);
+    let challenge = again.send(("POST", "/v1/passkeys/challenge"), "");
+    let mut tampered = phone.get(&challenge.json(), &handle);
+    tampered["signature"] = json!("AAAA");
+    let bad = again.send(("POST", "/v1/passkeys/session"), &json!({ "credential": tampered }).to_string());
+    assert!(bad.status >= 400 && bad.status < 500, "a tampered signature signs nobody in: {}", bad.text());
+    assert_eq!(again.send(("GET", "/v1/session"), "").status, 401);
 
     // a custom domain is claimed, proved by a TXT record read over DNS-over-HTTPS, and then serves
     let added = folder.ink(&["domain", "add", "www.example.org", "--json"]);

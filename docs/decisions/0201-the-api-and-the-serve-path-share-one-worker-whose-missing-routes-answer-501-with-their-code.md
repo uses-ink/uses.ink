@@ -33,7 +33,7 @@ Built (2026-11-28), the API part of W2 of `docs/hosted.md`, over W1 (decision 02
   route that is planned is never a `404` and a request for a build is not queued for a builder that
   is not there.
 - **Passkeys are gated off, not patched.** Registration needs the clock patch of
-  `spikes/hosted/vendor` (0096), which is a copy of a published crate with one change. Bringing it
+  `vendor/webauthn-rs-core` (0096, moved by 0273), which is a copy of a published crate with one change. Bringing it
   into the tree is its own decision, so the Worker refuses the routes with the code above until then.
 - **Migrations are the typed ones.** `Migrations::steps()` is the one list (the same as the
   self-host's), the `scripts` bin renders it to `NNNN_name.sql` as 0098 says, and

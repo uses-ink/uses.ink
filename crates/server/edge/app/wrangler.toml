@@ -37,6 +37,10 @@ OPERATOR_KEYS = ""
 MAIL_URL = ""
 MAIL_FROM = ""
 
+# Passkeys (decision 0273): who they are made for. `RP_ID` is the API host without its port and
+# `RP_ORIGIN` (comma apart) is the API's own origin, when they are not set.
+# RP_ID = "uses.ink"
+
 # Custom domains (decision 0275): the DNS-over-HTTPS server that reads the proof records, in the JSON
 # form. It is Cloudflare's when this is not set.
 # RESOLVER_URL = "https://cloudflare-dns.com/dns-query"

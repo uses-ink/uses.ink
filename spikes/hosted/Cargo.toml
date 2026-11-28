@@ -21,4 +21,4 @@ codegen-units = 1
 # a registration traps in workerd. This copy of 0.6.2 differs in one place (see `Clock` in
 # `src/interface.rs`); decision 0096 records it.
 [patch.crates-io]
-webauthn-rs-core = { path = "vendor/webauthn-rs-core" }
+webauthn-rs-core = { path = "../../vendor/webauthn-rs-core" }

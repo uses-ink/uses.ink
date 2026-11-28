@@ -2,7 +2,7 @@
 //! catalog's code and its fix, not a `404` that says nothing is there.
 
 use edge_api::view::Problem;
-use edge_api::{Answers, HOOKS, Media, Method, Reply, Request, Status, Step};
+use edge_api::{Answers, HOOKS, Media, Method, Reply, Request, Status};
 
 /// A part of the product the Worker does not have yet (decision 0201).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,8 +10,6 @@ use edge_api::{Answers, HOOKS, Media, Method, Reply, Request, Status, Step};
 pub enum Pending {
     /// A page of the dashboard, which includes the page a sign-in link opens.
     Dashboard,
-    /// Passkeys and recovery codes.
-    Passkeys,
     /// A build, which needs the builder.
     Build,
 }
@@ -27,14 +25,12 @@ impl Pending {
     const BUILD_FIX: &'static str = "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)";
 
     /// The fix the catalog gives, which every answer carries.
-    const FIX: &'static str = "use the signed API under `/v1` with `ink`; the dashboard, sign-in, passkeys and builds of the hosted Worker are planned (decision 0201)";
+    const FIX: &'static str = "use the signed API under `/v1` with `ink`; the pages of the dashboard on the hosted Worker are planned (decision 0274)";
 
     /// What `request` asks for that the Worker does not have, if it does.
     pub fn of(request: &Request) -> Option<Self> {
         let path = request.path.as_str();
-        if Step::owns(path) {
-            Some(Self::Passkeys)
-        } else if request.method == Method::Post && Self::builds(path) {
+        if request.method == Method::Post && Self::builds(path) {
             Some(Self::Build)
         } else if !path.starts_with("/v1/") && !path.starts_with(HOOKS) {
             Some(Self::Dashboard)
@@ -56,7 +52,6 @@ impl Pending {
     pub const fn what(self) -> &'static str {
         match self {
             Self::Dashboard => "the dashboard",
-            Self::Passkeys => "passkeys and recovery codes",
             Self::Build => "a build of a site from its source",
         }
     }

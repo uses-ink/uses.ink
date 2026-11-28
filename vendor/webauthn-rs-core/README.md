@@ -1,3 +1,8 @@
+> This is webauthn-rs-core 0.6.2 from kanidm/webauthn-rs, licensed MPL-2.0 (see `LICENSE`), with one
+> change: `Clock` in `src/interface.rs` reads `Date.now()` on `wasm32-unknown-unknown`, where
+> `SystemTime::now()` panics, and `core.rs` is named `ceremony.rs`. The workspace takes it through
+> `[patch.crates-io]` (decision 0273).
+
 # Webauthn Rust Core
 
 Webauthn is a modern approach to hardware based authentication, consisting of

@@ -1436,7 +1436,7 @@ impl Fix<'_> {
             Problem::WorkerRoutePending { .. } => {
                 write!(
                     out,
-                    "use the signed API under `/v1` with `ink`; the dashboard, sign-in, passkeys and builds of the hosted Worker are planned (decision 0201)"
+                    "use the signed API under `/v1` with `ink`; the pages of the dashboard on the hosted Worker are planned (decision 0274)"
                 )
             }
             Problem::WorkerBuildPending { .. } => {

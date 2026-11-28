@@ -74,8 +74,9 @@ impl Rig {
             Box::leak(Box::new(Manual::new(Timestamp::from_second(1_800_000_000).unwrap(), 0)));
         let hosting = Hosting::read(vars).unwrap();
         let outbox = hosting.entering().outbox().clone();
-        let api =
-            hosting.wire((ports, db), (Remembered::new(), Remembered::new()), (clock, System, authority_dns::Offline));
+        let api = hosting
+            .wire((ports, db), (Remembered::new(), Remembered::new()), (clock, System, authority_dns::Offline))
+            .unwrap();
         Self { api, clock, outbox, _folder: folder }
     }
 
@@ -152,7 +153,6 @@ fn what_the_worker_lacks_is_answered_as_pending() {
         (Method::Get, "/".to_owned()),
         (Method::Get, "/login/abc".to_owned()),
         (Method::Get, "/approve/ABCD-EFGH".to_owned()),
-        (Method::Get, "/v1/passkeys".to_owned()),
         (Method::Post, format!("/v1/sites/{id}/builds")),
     ] {
         let (reply, body) = rig.answer(&Rig::request(method, &path, None));

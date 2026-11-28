@@ -111,7 +111,7 @@ allowed = []
 # `foreign` the folders whose `.sql` files are not ours.
 [sql]
 own = ["tools/xtask/src/layout/rules/sql.rs"]
-foreign = ["spikes", "target"]
+foreign = ["spikes", "vendor", "target"]
 
 # The files outside the crates that the release rule reads and checks against each other.
 [release]
@@ -146,8 +146,8 @@ path = ""
 reason = "the root's directories: each belongs to the tool that reads it (`.cargo`, `.config`, `.github`, `wit`) or to a different kind of content (`brand`, `spikes`)"
 
 [[fanout.waive]]
-path = "spikes/hosted/vendor/webauthn-rs-core/src"
-reason = "a copy of a published crate with one patch (decision 0096), kept as published"
+path = "vendor/webauthn-rs-core/src"
+reason = "a copy of a published crate with one patch (decisions 0096 and 0273), kept as published"
 
 [[fanout.waive]]
 path = "spikes/hosted/workers/rig/src/suites"
@@ -441,11 +441,6 @@ reason = "kept for decisions in flight on other branches; the dashboard data too
 first = "0264"
 last = "0269"
 reason = "kept for decisions in flight on other branches; the Worker's sign-in took 0270"
-
-[[decisions.gap]]
-first = "0273"
-last = "0273"
-reason = "kept for the Worker's passkeys, which take it when they land"
 
 [[decisions.gap]]
 first = "0276"
