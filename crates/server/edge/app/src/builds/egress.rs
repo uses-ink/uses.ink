@@ -12,6 +12,7 @@
 use blob::Tenant;
 use blob_r2::R2;
 use build_container::{Call, Gateway, GatewayLimits, Refusal, Reply};
+use futures_util::StreamExt as _;
 use serde::Deserialize;
 use worker::{Context, Env, Fetch, Method, Request, Response, Result};
 
@@ -41,13 +42,35 @@ impl Egress {
             if url.query().is_some() {
                 return Response::error("the gateway takes no query", 404);
             }
-            let body = request.bytes().await?;
+            let limit = GatewayLimits::DEFAULT.blob;
+            let Some(body) = Self::bounded(&mut request, limit).await? else {
+                return Response::error(format!("the blob is over the limit of {limit} bytes"), 413);
+            };
             return self.blobs((request.method().as_ref(), url.path(), body), env).await;
         }
         if self.forges.contains(&host) {
             return Self::forge(request, env).await;
         }
         Response::error(format!("egress to {host} is not allowed for build {}\n", self.build), 403)
+    }
+
+    /// The body of the container's request, or none when it is over `limit` bytes: the size it
+    /// tells is checked before a byte is read, and what it sends is counted as it arrives, so a
+    /// builder cannot make the Worker hold more than the gateway would take.
+    async fn bounded(request: &mut Request, limit: u64) -> Result<Option<Vec<u8>>> {
+        let told = request.headers().get("content-length")?.and_then(|length| length.parse::<u64>().ok());
+        if told.is_some_and(|length| length > limit) {
+            return Ok(None);
+        }
+        let mut stream = request.stream()?;
+        let mut body = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            body.extend_from_slice(&chunk?);
+            if u64::try_from(body.len()).unwrap_or(u64::MAX) > limit {
+                return Ok(None);
+            }
+        }
+        Ok(Some(body))
     }
 
     async fn blobs(&self, (method, path, body): (&str, &str, Vec<u8>), env: &Env) -> Result<Response> {
