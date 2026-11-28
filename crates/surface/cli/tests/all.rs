@@ -53,6 +53,7 @@ mod signin;
 #[path = "site/main.rs"]
 mod site;
 mod tree;
+mod upload;
 mod vault;
 
 /// A file in `tests/` that no `mod` above names would never run.

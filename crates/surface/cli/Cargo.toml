@@ -78,6 +78,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+blake3.workspace = true
 divan.workspace = true
 fixture.workspace = true
 # test repositories are written object by object
@@ -86,6 +87,8 @@ insta.workspace = true
 logging = { workspace = true, features = ["capture"] }
 # the native theme the incremental test and the benches render with
 theme-quiet.workspace = true
+# the zip a test posts to the upload page is deflated here
+miniz_oxide.workspace = true
 tempfile.workspace = true
 proptest.workspace = true
 # the software authenticator of the passkey test

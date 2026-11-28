@@ -245,12 +245,23 @@ impl Server {
             .collect()
     }
 
+    /// [`Self::http_bytes`] with a text body.
+    pub fn http(&self, route: (&str, &str), headers: &[(&str, &str)], body: &str) -> Got {
+        self.http_bytes(route, headers, body)
+    }
+
+    /// [`Self::once_bytes`] with a text body.
+    pub fn once(&self, route: (&str, &str), headers: &[(&str, &str)], body: &str) -> Got {
+        self.once_bytes(route, headers, body)
+    }
+
     /// One raw request with a `Host` of the API, answered in full. A server that is still booting
     /// says so and is asked again.
-    pub fn http(&self, (method, target): (&str, &str), headers: &[(&str, &str)], body: &str) -> Got {
+    pub fn http_bytes(&self, (method, target): (&str, &str), headers: &[(&str, &str)], body: impl AsRef<[u8]>) -> Got {
+        let body = body.as_ref();
         let started = Instant::now();
         loop {
-            let got = self.once((method, target), headers, body);
+            let got = self.once_bytes((method, target), headers, body);
             // a read that gets no bytes at all (a connection a busy host dropped) is asked again
             let dropped = got.text.is_empty() && method.eq_ignore_ascii_case("get");
             if !(dropped || got.text.contains("auth.server.restarting")) || started.elapsed() > Self::PATIENCE {
@@ -261,7 +272,8 @@ impl Server {
     }
 
     /// One raw request, asked once and not again.
-    pub fn once(&self, (method, target): (&str, &str), headers: &[(&str, &str)], body: &str) -> Got {
+    pub fn once_bytes(&self, (method, target): (&str, &str), headers: &[(&str, &str)], body: impl AsRef<[u8]>) -> Got {
+        let body = body.as_ref();
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let mut head = format!(
@@ -274,7 +286,7 @@ impl Server {
         }
         write!(head, "Content-Length: {}\r\n\r\n", body.len()).unwrap();
         stream.write_all(head.as_bytes()).unwrap();
-        stream.write_all(body.as_bytes()).unwrap();
+        stream.write_all(body).unwrap();
         let mut bytes = Vec::new();
         stream.read_to_end(&mut bytes).ok();
         Got { text: String::from_utf8_lossy(&bytes).into_owned() }
@@ -312,18 +324,28 @@ pub struct Browser<'a> {
 impl Browser<'_> {
     /// A request as a page of the dashboard makes it: the same origin, and the cookies.
     pub fn send(&self, route: (&str, &str), body: &str) -> Got {
-        self.send_with(route, &[SAME], body)
+        self.send_bytes(route, body)
+    }
+
+    /// [`Self::send`] with a body of bytes.
+    pub fn send_bytes(&self, route: (&str, &str), body: impl AsRef<[u8]>) -> Got {
+        self.send_with_bytes(route, &[SAME], body)
     }
 
     /// A request with the headers of the caller's choice instead of the same origin's.
     pub fn send_with(&self, route: (&str, &str), headers: &[(&str, &str)], body: &str) -> Got {
+        self.send_with_bytes(route, headers, body)
+    }
+
+    /// [`Self::send_with`] with a body of bytes.
+    pub fn send_with_bytes(&self, route: (&str, &str), headers: &[(&str, &str)], body: impl AsRef<[u8]>) -> Got {
         let cookie = self.jar.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; ");
         let mut all = headers.to_vec();
         all.push(("Content-Type", "application/json"));
         if !cookie.is_empty() {
             all.push(("Cookie", &cookie));
         }
-        self.server.http(route, &all, body)
+        self.server.http_bytes(route, &all, body)
     }
 
     /// Takes the cookies a reply sets and drops the ones it ends.

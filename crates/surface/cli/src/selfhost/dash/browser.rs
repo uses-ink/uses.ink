@@ -148,7 +148,7 @@ impl<A: Answers> Browser<'_, A> {
     }
 
     /// The site of `handle`, when it is `who`'s.
-    async fn owned(&self, who: Id<AccountKind>, handle: &Handle) -> Result<control::Site, Failure> {
+    pub(super) async fn owned(&self, who: Id<AccountKind>, handle: &Handle) -> Result<control::Site, Failure> {
         let site = self.pages.control.by_handle(handle).await?;
         let site = site.ok_or_else(|| Failure::NoSite { handle: handle.clone() })?;
         if site.account == who { Ok(site) } else { Err(Failure::Foreign { handle: handle.clone() }) }
@@ -310,7 +310,7 @@ impl<A: Answers> Browser<'_, A> {
     }
 
     /// Sixteen bytes nobody has been given before.
-    fn draw() -> Result<[u8; 16], Failure> {
+    pub(super) fn draw() -> Result<[u8; 16], Failure> {
         System.bytes().map_err(|source| Failure::Store { part: Part::Records, source: Cause::of(&source) })
     }
 }
@@ -466,6 +466,14 @@ impl<A: Answers> Screens for Browser<'_, A> {
         page.domains = self.domains(site.id).await?;
         page.repos = self.repositories(site.id).await?;
         Ok(page)
+    }
+
+    async fn upload(&self, who: Id<AccountKind>, handle: &Handle) -> Result<view::Upload, Failure> {
+        let site = self.owned(who, handle).await?;
+        let limits = self.pages.limits;
+        let budget =
+            view::Budget { files: limits.files, file: limits.file, archive: limits.archive, part: limits.part };
+        Ok(view::Upload::new(handle.clone(), site.source == build::Source::Upload, budget))
     }
 
     async fn account(&self, who: Id<AccountKind>) -> Result<view::Account, Failure> {

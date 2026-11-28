@@ -15,6 +15,7 @@ mod facts;
 mod replay;
 mod said;
 mod tag;
+mod upload;
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -23,7 +24,7 @@ use authority_dns::Chosen;
 use authority_repo::{Repos, Wire};
 use build::Runs;
 use control::Control;
-use edge_api::{Answers, Cookie, Header, Limits, Media, Method, Origins, Payload, Reply, Request, Status};
+use edge_api::{Answers, Cookie, Header, Limits, Media, Method, Origins, Payload, Posted, Reply, Request, Status};
 use web::{Body, Cause, Dashboard, Failure, Form, Frame};
 
 use crate::selfhost::dash::browser::{Browser, Idle};
@@ -108,6 +109,10 @@ impl<A: Answers> Hosted<A> {
                 source: Cause::of(&Elsewhere),
             };
             return Self::convert(Dashboard::<Browser<'_, A>>::failed(nowhere, failure), None).await;
+        }
+        // a folder is bytes, not a form: the session and the site are checked by `Folder`, and the dashboard renders nothing
+        if let Some(posted) = Posted::parse(request.method, &request.path) {
+            return self.folder(request, posted).await;
         }
         let body = match &request.body {
             Payload::Whole(bytes) => String::from_utf8_lossy(bytes).into_owned(),
