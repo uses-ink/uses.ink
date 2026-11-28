@@ -275,7 +275,7 @@ mod tests {
     use super::*;
 
     /// Every crate the rule list held in code before it became data, sorted.
-    const ENFORCED: [&str; 79] = [
+    const ENFORCED: [&str; 81] = [
         "farm",
         "freehand",
         "freehand-web",
@@ -347,6 +347,8 @@ mod tests {
         "uses-ink-sig",
         "uses-ink-source-git",
         "uses-ink-source-git-guest",
+        "uses-ink-theme-doodle",
+        "uses-ink-theme-doodle-guest",
         "uses-ink-theme-quiet",
         "uses-ink-theme-quiet-guest",
         "uses-ink-token",
@@ -383,6 +385,7 @@ mod tests {
                 "crates/runtime/plugin/format/markdown/guest/src/bind.rs",
                 "crates/runtime/plugin/format/obsidian/guest/src/bind.rs",
                 "crates/runtime/plugin/source/git/guest/src/bind.rs",
+                "crates/runtime/plugin/theme/doodle/guest/src/bind.rs",
                 "crates/runtime/plugin/theme/quiet/guest/src/bind.rs",
                 "crates/standalone/freehand-web/src/lib.rs",
             ]
@@ -417,7 +420,7 @@ mod tests {
         assert_eq!(config.decisions.home, "../history/review-fixes.md");
         let reserved: Vec<u16> = config.decisions.reserved.iter().map(|r| r.number.get()).collect();
         assert_eq!(reserved, [58, 60]);
-        assert_eq!(config.decisions.gap.len(), 30);
+        assert_eq!(config.decisions.gap.len(), 31);
         assert!(config.docs.planned.iter().any(|word| word == "planned"));
         assert!(config.docs.future.iter().any(|entry| entry.path == "docs/layout.md"), "the layout plan is waived");
         assert_eq!(config.docs.quoted.len(), 1);

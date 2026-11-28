@@ -1,6 +1,6 @@
 [package]
 name = "uses-ink-theme-quiet"
-description = "ink:theme-quiet, the default theme: plain semantic HTML, one small stylesheet, no JavaScript"
+description = "ink:theme-quiet, the basic theme every site gets: plain semantic HTML, one small stylesheet, no JavaScript"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,6 @@ publish.workspace = true
 engine.workspace = true
 math-core.workspace = true
 model.workspace = true
-token.workspace = true
 unspliced.workspace = true
 
 [dev-dependencies]

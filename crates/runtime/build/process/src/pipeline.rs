@@ -8,11 +8,10 @@ use build::{Event, Events};
 use config::{Config, Parsed};
 use engine::{BaseUrl, Blobs, Chosen, Engine, NoPins, RenderSettings};
 use host_image::Pixels;
-use host_native::{Folder, Grammars, Memory, Read, Repository, Revision};
+use host_native::{Folder, Memory, Read, Repository, Revision, Selected};
 use logging::Field as _;
 use model::record::PluginId;
 use model::{Bytes, ContentPath, Diagnostic, Hash, Manifest, Notice, Problem, Severity, Snapshot, Subject};
-use theme_quiet::{Quiet, Tokens};
 
 use crate::pins::Pinned;
 use crate::reader::Reader;
@@ -102,11 +101,11 @@ impl Pipeline {
         }
     }
 
-    /// The tokens `[theme]` sets, or none after saying each one the theme refuses, about the
+    /// The theme `[theme]` chose with its tokens, or none after saying each refusal, about the
     /// config file at the place it is written.
-    fn dressed(config: &Config, events: &mut impl Events) -> Option<Tokens> {
-        let refused = match Tokens::gather(config.tokens()) {
-            Ok(tokens) => return Some(tokens),
+    fn dressed(&self, config: &Config, events: &mut impl Events) -> Option<Selected> {
+        let refused = match Selected::choose(self.base.clone(), config.theme_plugin().as_ref(), config.tokens()) {
+            Ok(theme) => return Some(theme),
             Err(refused) => refused,
         };
         let file = CONFIG.parse().ok().map(Subject::File);
@@ -165,8 +164,7 @@ impl Pipeline {
         understood.decisions.iter().for_each(|decision| events.event(Event::Decided(decision.clone())));
         Self::say(events, &understood.diagnostics, &understood.notices);
         let Some(site) = understood.site.filter(|_| !stopped) else { return Ok(None) };
-        let Some(tokens) = Self::dressed(&config, events) else { return Ok(None) };
-        let theme = Quiet::new(self.base.clone(), Grammars::default()).tokened(tokens);
+        let Some(theme) = self.dressed(&config, events) else { return Ok(None) };
         let rendered = Engine::new(&store, NoPins, (), &theme).render(
             &site,
             &RenderSettings { base: self.base.clone() },

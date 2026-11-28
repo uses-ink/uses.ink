@@ -121,7 +121,7 @@ The two real audiences, locally.
 - `ink:source-git` over `git.fetch`, `Known<T>` dates, abilities observed and shown.
 - Images: variants, AVIF and JPEG, dimensions, EXIF stripped, thumbhash placeholders.
 - Incremental builds through the render unit index (0048); `render.cache.cold` and `render.cache.used` notices.
-- The hand-drawn reader look, built (0180): `look = "uses-ink"` of `theme-quiet`, from the doodle mock, its marks drawn
+- The hand-drawn reader look, built (0180) and made its own theme `ink:theme-doodle` (0360), from the doodle mock, its marks drawn
   once by the pen and served as theme files. Left: margin notes for footnotes **(owner: whether they are wanted)**.
 - `ink build --check` in CI on every fixture.
 

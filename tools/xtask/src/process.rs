@@ -54,12 +54,12 @@ impl Process {
     /// Its stdout as JSON, whatever its exit status: for a command whose JSON says how it went.
     pub(crate) fn answer<T: DeserializeOwned>(mut self) -> Result<T, Failure> {
         let done = self.0.stdin(Stdio::null()).stderr(Stdio::inherit()).output().map_err(Failure::Spawn)?;
-        serde_json::from_slice(&done.stdout).map_err(Failure::Json)
+        Failure::parsed(&done.stdout)
     }
 
     /// Its stdout, as JSON.
     pub(crate) fn json<T: DeserializeOwned>(self) -> Result<T, Failure> {
-        serde_json::from_slice(&self.stdout(&[])?).map_err(Failure::Json)
+        Failure::parsed(&self.stdout(&[])?)
     }
 }
 
@@ -76,8 +76,15 @@ pub(crate) enum Failure {
     Exit { status: ExitStatus, stderr: Vec<u8> },
     /// Its output is not UTF-8.
     Utf8(FromUtf8Error),
-    /// Its output is not the JSON expected.
-    Json(serde_json::Error),
+    /// Its output is not the JSON expected: what was read, and what it is instead.
+    Json { source: serde_json::Error, output: Vec<u8> },
+}
+
+impl Failure {
+    /// `output` as the JSON `T`, or the failure that holds what it said.
+    fn parsed<T: DeserializeOwned>(output: &[u8]) -> Result<T, Self> {
+        serde_json::from_slice(output).map_err(|source| Self::Json { source, output: output.to_vec() })
+    }
 }
 
 impl fmt::Display for Failure {
@@ -94,7 +101,13 @@ impl fmt::Display for Failure {
                 }
             }
             Self::Utf8(_) => write!(out, "its output is not UTF-8"),
-            Self::Json(_) => write!(out, "its output is not the JSON expected"),
+            Self::Json { output, .. } => {
+                write!(
+                    out,
+                    "its output is not the JSON expected, it said:\n{}",
+                    String::from_utf8_lossy(output).trim_end()
+                )
+            }
         }
     }
 }
@@ -105,7 +118,7 @@ impl std::error::Error for Failure {
             Self::Spawn(source) | Self::Stdin(source) | Self::Wait(source) => Some(source),
             Self::Exit { .. } => None,
             Self::Utf8(source) => Some(source),
-            Self::Json(source) => Some(source),
+            Self::Json { source, .. } => Some(source),
         }
     }
 }

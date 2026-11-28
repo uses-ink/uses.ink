@@ -15,6 +15,7 @@
 account = "The account of the person, as its id."
 token = "The name of the theme token, as written."
 known = "The tokens the theme has, in backticks."
+themes = "The themes this ink holds, in backticks."
 accepted = "The values the token takes, in backticks."
 role = "The role the member has, as it is named."
 hash = "The BLAKE3 of its bytes, in hex."
@@ -284,6 +285,13 @@ fault = "author"
 fields = { theme = "text", token = "text", value = "text", accepted = "text" }
 message = "`{value}` is not a value of the token `{token}` of the theme `{theme}`"
 fix = "write one of: {accepted}"
+
+[diagnostic."theme.plugin.unknown"]
+severity = "error"
+fault = "author"
+fields = { theme = "text", themes = "text" }
+message = "`[theme] use` names `{theme}`, which this ink does not hold"
+fix = "use one of: {themes}, or leave `use` out for the default theme"
 
 [diagnostic."source.blob.missing"]
 severity = "error"

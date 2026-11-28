@@ -1,0 +1,22 @@
+[package]
+name = "uses-ink-theme-doodle-guest"
+description = "ink:theme-doodle as a wasm component: the doodle theme behind the ink:theme world"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+engine.workspace = true
+model.workspace = true
+sdk.workspace = true
+theme-doodle.workspace = true
+wit-bindgen.workspace = true
+
+[lints]
+workspace = true

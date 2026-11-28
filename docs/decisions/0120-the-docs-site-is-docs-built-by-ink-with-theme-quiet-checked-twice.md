@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0120 The docs site is `docs/` built by `ink` with theme-quiet, and the sites stage builds it twice and refuses any diagnostic
 
+Amended by 0360: the docs site wears `ink:theme-doodle` (`use` in `docs/ink.toml`); the quiet theme is the default for any site that names none.
+
 Built (2026-11-28), the dogfood item of M5. `docs/site.md` says how to build and read it.
 
 - **The site is the folder.** `docs/ink.toml` is its configuration: an `exclude` list, `ink:theme-quiet`,

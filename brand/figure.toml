@@ -143,7 +143,7 @@ stroke = [
 
 [[drawing]]
 name = "note-arrow"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 size = [44, 46]
 hand = { wobble = 0.6, tremor = 0.5 }
 shift = [5, 4]
@@ -179,7 +179,7 @@ stroke = [
 
 [[drawing]]
 name = "arrow-down"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 size = [30, 40]
 hand = { wobble = 0.6, tremor = 0.5 }
 shift = [5, 4]
@@ -351,7 +351,7 @@ stroke = [
 
 [[drawing]]
 name = "tick"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 size = [34, 34]
 hand = { wobble = 0.6, tremor = 0.5 }
 shift = [5, 4]
@@ -459,7 +459,7 @@ stroke = [
 # the mark: the frame is cut into nine parts by the stylesheet for that reason.
 [[drawing]]
 name = "rule"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 stretch = true
 size = [800, 12]
 hand = { wobble = 0.6, tremor = 0.5 }
@@ -469,7 +469,7 @@ stroke = [{ line = { segment = { from = [5, 5], to = [795, 5] } }, weight = 3.2 
 
 [[drawing]]
 name = "underline-ink"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 stretch = true
 size = [300, 12]
 hand = { wobble = 0.6, tremor = 0.5 }
@@ -479,7 +479,7 @@ stroke = [{ line = { segment = { from = [2, 4], to = [298, 3] } }, weight = 3.2 
 
 [[drawing]]
 name = "underline-pen"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 stretch = true
 size = [300, 8]
 hand = { wobble = 0.6, tremor = 0.5 }
@@ -489,7 +489,7 @@ stroke = [{ line = { segment = { from = [2, 4], to = [298, 3.5] } }, weight = 2.
 
 [[drawing]]
 name = "bullet"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 size = [20, 20]
 hand = { wobble = 0.6, tremor = 0.5 }
 shift = [0, 0]
@@ -498,7 +498,7 @@ stroke = [{ line = { ring = { centre = [10, 10], radius = [5.5, 5] } }, weight =
 
 [[drawing]]
 name = "circle"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 size = [32, 32]
 hand = { wobble = 0.6, tremor = 0.5 }
 shift = [0, 0]
@@ -507,7 +507,7 @@ stroke = [{ line = { ring = { centre = [16, 16], radius = [12.5, 12] } }, weight
 
 [[drawing]]
 name = "frame"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 stretch = true
 size = [600, 400]
 hand = { wobble = 0.6, tremor = 0.5 }
@@ -522,7 +522,7 @@ stroke = [
 
 [[drawing]]
 name = "tape"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 stretch = true
 size = [100, 30]
 hand = { wobble = 0.6, tremor = 0.5 }
@@ -532,7 +532,7 @@ fill = [{ shape = { points = [[4, 4], [97, 2], [98, 27], [3, 28]] }, colour = "p
 
 [[drawing]]
 name = "highlight"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
+folder = "crates/runtime/plugin/theme/doodle/assets/marks"
 stretch = true
 size = [300, 40]
 hand = { wobble = 0.6, tremor = 0.5 }

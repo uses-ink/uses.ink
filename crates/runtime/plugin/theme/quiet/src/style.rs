@@ -2,8 +2,8 @@
 //! own setting. Deliberately plain; the real design is the owner's (open.md T1).
 //!
 //! Colours, faces and sizes are custom properties (`--ink`, `--face-body`, `--size-h1`), declared
-//! here for the theme's own look and again, from `crates/core/token/token.toml`, by a look
-//! (`look = "uses-ink"`, decision 0142) in a stylesheet that comes after this one.
+//! here for the theme's own look and again, from `crates/core/token/token.toml`, by the doodle
+//! theme (decisions 0142 and 0360) in a stylesheet that comes after this one.
 
 unspliced::css! {
     pub(crate) mod quiet;

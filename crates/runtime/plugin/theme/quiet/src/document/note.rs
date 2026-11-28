@@ -24,7 +24,7 @@ impl Note<'_> {
     }
 }
 
-impl<H: Highlight, R: engine::Sink + ?Sized> Writer<'_, H, R> {
+impl<H: Highlight, R: engine::Sink + ?Sized, D: crate::tokens::Dress> Writer<'_, H, R, D> {
     /// A reference to `name`: its number, linking to the footnote.
     pub(super) fn reference(&mut self, name: &FootnoteName) {
         let Some(&number) = self.numbers.get(name) else { return self.put(name.to_string()) };

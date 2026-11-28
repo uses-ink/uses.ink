@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0141 The theme gets the section tree, the neighbours and the outline, and `theme-quiet` draws them with `navigation = "docs"`
 
+Amended by 0360: the navigation (`navigation = "docs"`) is a token of both themes, written once in the quiet page; the docs site sets it with `ink:theme-doodle`.
+
 Built (2026-11-28), on top of 0140.
 
 - **Data through the API a theme has.** A theme already receives the whole `Site` and the page. The tree

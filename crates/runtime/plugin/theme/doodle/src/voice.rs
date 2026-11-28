@@ -4,12 +4,13 @@
 //! as an address field and the yellow button.
 
 use model::highlight::Highlight;
-use model::{Inline, LinkTarget, Visit};
+use model::{Inline, LinkTarget, Visit as _};
 use unspliced::{HERE, Url, html};
 
-use super::Writer;
+use theme_quiet::Writer;
+
 use crate::notebook::hand;
-use crate::tokens::Flow;
+use crate::tokens::Tokens;
 
 /// What a paragraph is, by its inlines.
 #[derive(Clone, Copy, Debug)]
@@ -43,16 +44,19 @@ impl<'a> Voice<'a> {
     }
 }
 
-impl<H: Highlight, R: engine::Sink + ?Sized> Writer<'_, H, R> {
-    /// A paragraph of `inlines`: in a page of panels by its voice, else text.
-    pub(super) fn paragraph(&mut self, inlines: &[Inline]) {
-        let voice = if self.flow == Flow::Panels { Voice::of(inlines) } else { Voice::Plain };
-        match voice {
-            Voice::Say(children) => self.wrap(html! { p.hand::SAY { (HERE) } }, |p| p.inlines(children)),
-            Voice::Ask { example, target, label } => match self.href(target).as_deref().map(Url::checked) {
+impl Voice<'_> {
+    /// Writes the paragraph of `inlines` that this is the voice of.
+    pub(crate) fn write<H: Highlight, R: engine::Sink + ?Sized>(
+        self,
+        writer: &mut Writer<'_, H, R, Tokens>,
+        inlines: &[Inline],
+    ) {
+        match self {
+            Self::Say(children) => writer.wrap(html! { p.hand::SAY { (HERE) } }, |p| p.inlines(children)),
+            Self::Ask { example, target, label } => match writer.href(target).as_deref().map(Url::checked) {
                 Some(Ok(action)) => {
                     let form = html! { form.hand::ASK action=(action) method="get" { (HERE) } };
-                    self.wrap(form, |form| {
+                    writer.wrap(form, |form| {
                         let field = html! { label.hand::FIELD { span.hand::SR { "Repo or vault address" } (HERE) } };
                         form.wrap(field, |field| {
                             field.put(html! { input type="text" name="src" placeholder=(example.unwrap_or("")); });
@@ -60,9 +64,9 @@ impl<H: Highlight, R: engine::Sink + ?Sized> Writer<'_, H, R> {
                         form.wrap(html! { button.hand::GO type="submit" { (HERE) } }, |button| button.inlines(label));
                     });
                 }
-                _ => self.wrap(html! { p { (HERE) } }, |p| p.inlines(inlines)),
+                _ => writer.plain(inlines),
             },
-            Voice::Plain => self.wrap(html! { p { (HERE) } }, |p| p.inlines(inlines)),
+            Self::Plain => writer.plain(inlines),
         }
     }
 }

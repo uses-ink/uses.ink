@@ -18,6 +18,8 @@ gix.workspace = true
 https.workspace = true
 model.workspace = true
 logging.workspace = true
+theme-doodle.workspace = true
+theme-quiet.workspace = true
 
 [dev-dependencies]
 divan.workspace = true

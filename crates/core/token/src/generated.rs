@@ -127,25 +127,25 @@ impl Face {
 /// A look a theme can wear: its colours in light and dark, its faces and its sizes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Look {
-    /// `uses-ink`
-    UsesInk,
+    /// `doodle`
+    Doodle,
 }
 impl Look {
     /// Every look, in the order `token.toml` gives them.
-    pub const ALL: &'static [Self] = &[Self::UsesInk];
+    pub const ALL: &'static [Self] = &[Self::Doodle];
     /// Every look's name, in the same order.
-    pub const NAMES: &'static [&'static str] = &["uses-ink"];
+    pub const NAMES: &'static [&'static str] = &["doodle"];
     /// Its name.
     pub const fn name(self) -> &'static str {
         match self {
-            Self::UsesInk => "uses-ink",
+            Self::Doodle => "doodle",
         }
     }
     /// The colour of `role` in `scheme`.
     #[allow(clippy::match_same_arms, reason = "two roles may be the same colour in one look")]
     pub const fn colour(self, scheme: Scheme, role: Role) -> Rgb {
         match self {
-            Self::UsesInk => match (scheme, role) {
+            Self::Doodle => match (scheme, role) {
                 (_, Role::Ink) => Rgb(0u8, 0u8, 0u8),
                 (_, Role::Paper) => Rgb(255u8, 255u8, 255u8),
                 (_, Role::Muted) => Rgb(92u8, 92u8, 92u8),
@@ -159,7 +159,7 @@ impl Look {
     /// ones under `prefers-color-scheme`.
     pub const fn css(self) -> &'static str {
         match self {
-            Self::UsesInk => {
+            Self::Doodle => {
                 ":root {\n  --ink: #000000;\n  --paper: #ffffff;\n  --muted: #5c5c5c;\n  --line: #000000;\n  --tint: #ffffff;\n  --accent: #e8170b;\n  --pen: #e8170b;\n  --pencil: #5c5c5c;\n  --bucket: #ffff00;\n  --sky: #80ffff;\n  --mint: #80ff80;\n  --pink: #ff9ad5;\n  --cloud: #e6e6e6;\n  --face-body: \"Literata\", \"Georgia\", serif;\n  --face-hand: \"Gaegu\", system-ui, sans-serif;\n  --face-mono: \"Monaspace Radon\", ui-monospace, monospace;\n  --size-small: 1rem;\n  --size-body: 1.25rem;\n  --size-h3: 1.75rem;\n  --size-h2: 2.125rem;\n  --size-h1: 3.875rem;\n}\n"
             }
         }
@@ -167,7 +167,7 @@ impl Look {
     /// The look named `name`.
     pub fn named(name: &str) -> Result<Self, Unknown<'_>> {
         match name {
-            "uses-ink" => Ok(Self::UsesInk),
+            "doodle" => Ok(Self::Doodle),
             _ => Err(Unknown { kind: Kind::Look, name, known: Self::NAMES }),
         }
     }

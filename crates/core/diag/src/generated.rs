@@ -92,6 +92,9 @@ impl Message<'_> {
             Problem::ThemeTokenInvalid { value, token, theme, .. } => {
                 write!(out, "`{value}` is not a value of the token `{token}` of the theme `{theme}`")
             }
+            Problem::ThemePluginUnknown { theme, .. } => {
+                write!(out, "`[theme] use` names `{theme}`, which this ink does not hold")
+            }
             Problem::SourceBlobMissing { path, .. } => {
                 write!(out, "{path} is in the snapshot, but its bytes are not in the blob store")
             }
@@ -808,6 +811,7 @@ impl Fix<'_> {
             Problem::ThemePageRefused { .. } => true,
             Problem::ThemeTokenUnknown { .. } => true,
             Problem::ThemeTokenInvalid { .. } => true,
+            Problem::ThemePluginUnknown { .. } => true,
             Problem::SourceBlobMissing { .. } => true,
             Problem::EngineDecisionRepeated { .. } => true,
             Problem::EngineDecisionMissing { .. } => true,
@@ -1106,6 +1110,9 @@ impl Fix<'_> {
             }
             Problem::ThemeTokenInvalid { accepted, .. } => {
                 write!(out, "write one of: {accepted}")
+            }
+            Problem::ThemePluginUnknown { themes, .. } => {
+                write!(out, "use one of: {themes}, or leave `use` out for the default theme")
             }
             Problem::SourceBlobMissing { .. } => {
                 write!(out, "build again; report it if it persists")

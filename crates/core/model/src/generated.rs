@@ -221,6 +221,14 @@ pub enum Problem {
         /// The values the token takes, in backticks.
         accepted: String,
     },
+    /// `theme.plugin.unknown`: `[theme] use` names `{theme}`, which this ink does not hold
+    #[serde(rename = "theme.plugin.unknown")]
+    ThemePluginUnknown {
+        /// The theme's name.
+        theme: String,
+        /// The themes this ink holds, in backticks.
+        themes: String,
+    },
     /// `source.blob.missing`: {path} is in the snapshot, but its bytes are not in the blob store
     #[serde(rename = "source.blob.missing")]
     SourceBlobMissing {
@@ -1197,6 +1205,7 @@ impl Problem {
         "theme.page.refused",
         "theme.token.unknown",
         "theme.token.invalid",
+        "theme.plugin.unknown",
         "source.blob.missing",
         "engine.decision.repeated",
         "engine.decision.missing",
@@ -1395,6 +1404,7 @@ impl Problem {
             Self::ThemePageRefused { .. } => "theme.page.refused",
             Self::ThemeTokenUnknown { .. } => "theme.token.unknown",
             Self::ThemeTokenInvalid { .. } => "theme.token.invalid",
+            Self::ThemePluginUnknown { .. } => "theme.plugin.unknown",
             Self::SourceBlobMissing { .. } => "source.blob.missing",
             Self::EngineDecisionRepeated { .. } => "engine.decision.repeated",
             Self::EngineDecisionMissing { .. } => "engine.decision.missing",
@@ -1594,6 +1604,7 @@ impl Problem {
             Self::ThemePageRefused { .. } => Severity::Error,
             Self::ThemeTokenUnknown { .. } => Severity::Error,
             Self::ThemeTokenInvalid { .. } => Severity::Error,
+            Self::ThemePluginUnknown { .. } => Severity::Error,
             Self::SourceBlobMissing { .. } => Severity::Error,
             Self::EngineDecisionRepeated { .. } => Severity::Error,
             Self::EngineDecisionMissing { .. } => Severity::Error,
@@ -1793,6 +1804,7 @@ impl Problem {
             Self::ThemePageRefused { .. } => Fault::Author,
             Self::ThemeTokenUnknown { .. } => Fault::Author,
             Self::ThemeTokenInvalid { .. } => Fault::Author,
+            Self::ThemePluginUnknown { .. } => Fault::Author,
             Self::SourceBlobMissing { .. } => Fault::Ours,
             Self::EngineDecisionRepeated { .. } => Fault::Ours,
             Self::EngineDecisionMissing { .. } => Fault::Ours,
@@ -2416,6 +2428,9 @@ impl From<&Problem> for Coded {
                     Field::from(accepted.clone()),
                 ],
             ),
+            Problem::ThemePluginUnknown { theme, themes, .. } => {
+                Coded::new("theme.plugin.unknown", vec![Field::from(theme.clone()), Field::from(themes.clone())])
+            }
             Problem::SourceBlobMissing { path, .. } => {
                 Coded::new("source.blob.missing", vec![Field::from(path.clone())])
             }
@@ -2825,6 +2840,7 @@ impl TryFrom<Coded> for Problem {
                 value: fields.next()?,
                 accepted: fields.next()?,
             },
+            "theme.plugin.unknown" => Self::ThemePluginUnknown { theme: fields.next()?, themes: fields.next()? },
             "source.blob.missing" => Self::SourceBlobMissing { path: fields.next()? },
             "engine.decision.repeated" => Self::EngineDecisionRepeated { decision: fields.next()? },
             "engine.decision.missing" => Self::EngineDecisionMissing { decision: fields.next()? },

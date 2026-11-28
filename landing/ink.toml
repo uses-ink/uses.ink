@@ -1,13 +1,12 @@
 # The landing page of uses.ink: one page, built by `ink` like any site (decisions 0171 and 0181).
-# The look is the doodle design pass of `ink:theme-quiet` (decision 0180): the palette and faces
-# of `crates/core/token/token.toml`, the stylesheet and the marks of the theme, and the pictures
+# The theme is `ink:theme-doodle` (decisions 0180 and 0360): the palette and faces of
+# `crates/core/token/token.toml`, the stylesheet and the marks of the theme, and the pictures
 # drawn by `cargo xtask brand` into this folder. `layout = "panels"` cuts the page at its rules
 # into panels. `cargo xtask check sites` builds it twice and refuses any diagnostic or a second
 # deploy that differs.
 
 [theme]
-use = "ink:theme-quiet"
-look = "uses-ink"
+use = "ink:theme-doodle"
 layout = "panels"
 
 [site]

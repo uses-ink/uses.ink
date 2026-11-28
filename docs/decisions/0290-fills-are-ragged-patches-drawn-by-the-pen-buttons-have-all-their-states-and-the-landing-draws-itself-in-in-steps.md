@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0290 Fills are ragged patches drawn by the pen, buttons have all their states, and the landing draws itself in, in steps
 
+Amended by 0360: the theme's patches and marks live in `crates/runtime/plugin/theme/doodle/assets/marks/`.
+
 Built (2026-11-28). The owner looked at the shipped dashboard, landing and docs and said buttons, background fills and
 animations looked wrong. They were, in three ways, found by taking the pages in a browser beside the mock
 (`.impeccable/mocks/doodle`, git-ignored): a fill was a plain rectangle offset by 5 px and 4 px where the mock's is a

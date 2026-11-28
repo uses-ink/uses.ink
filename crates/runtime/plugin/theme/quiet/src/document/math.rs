@@ -76,7 +76,7 @@ impl Math {
     }
 }
 
-impl<H: Highlight, R: Sink + ?Sized> Writer<'_, H, R> {
+impl<H: Highlight, R: Sink + ?Sized, D: crate::tokens::Dress> Writer<'_, H, R, D> {
     /// Math as `MathML`, or as written with `math.syntax.invalid` when it does not parse.
     pub(super) fn math(&mut self, tex: &str, placement: Placement) {
         match Math::load().and_then(|math| math.mathml(tex, placement)) {

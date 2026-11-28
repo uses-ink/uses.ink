@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0181 A page of panels is markdown cut at its rules, and the landing is one
 
+Amended by 0360: `layout = "panels"` is a token of `ink:theme-doodle`; `ink:theme-quiet` has no such token.
+
 Built (2026-11-28). 0171 made the landing an `ink` site and said the doodle mock's first panel, address
 field and button could not be markdown. They cannot be raw HTML, since the format strips `svg`, `section` and
 `form` (0027), and a folder source serves no `.html`, `.css` or font of an author's. The answer is a token and a

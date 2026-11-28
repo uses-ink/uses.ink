@@ -6596,7 +6596,6 @@ dependencies = [
  "uses-ink-host-native",
  "uses-ink-logging",
  "uses-ink-model",
- "uses-ink-theme-quiet",
 ]
 
 [[package]]
@@ -7125,6 +7124,8 @@ dependencies = [
  "uses-ink-https",
  "uses-ink-logging",
  "uses-ink-model",
+ "uses-ink-theme-doodle",
+ "uses-ink-theme-quiet",
 ]
 
 [[package]]
@@ -7359,6 +7360,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "uses-ink-theme-doodle"
+version = "0.0.0"
+dependencies = [
+ "insta",
+ "unspliced",
+ "uses-ink-engine",
+ "uses-ink-model",
+ "uses-ink-theme-quiet",
+ "uses-ink-token",
+]
+
+[[package]]
+name = "uses-ink-theme-doodle-guest"
+version = "0.0.0"
+dependencies = [
+ "uses-ink-engine",
+ "uses-ink-model",
+ "uses-ink-sdk",
+ "uses-ink-theme-doodle",
+ "wit-bindgen 0.63.0",
+]
+
+[[package]]
 name = "uses-ink-theme-quiet"
 version = "0.0.0"
 dependencies = [
@@ -7368,7 +7392,6 @@ dependencies = [
  "unspliced",
  "uses-ink-engine",
  "uses-ink-model",
- "uses-ink-token",
 ]
 
 [[package]]

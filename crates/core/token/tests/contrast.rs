@@ -101,6 +101,6 @@ fn the_pencil_reads_on_each_fill_of_the_paint_box() {
 #[test]
 fn a_name_that_is_no_look_says_which_there_are() {
     let refused = Look::named("loud").unwrap_err();
-    assert_eq!(refused.to_string(), "no look named `loud`; the looks are `uses-ink`");
-    assert_eq!(Look::named("uses-ink").unwrap(), Look::UsesInk);
+    assert_eq!(refused.to_string(), "no look named `loud`; the looks are `doodle`");
+    assert_eq!(Look::named("doodle").unwrap(), Look::Doodle);
 }

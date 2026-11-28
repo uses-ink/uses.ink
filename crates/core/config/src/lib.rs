@@ -138,6 +138,13 @@ impl Config {
         self.theme.as_ref()
     }
 
+    /// The theme `[theme] use` names, as written with its place, or `None` when the site names
+    /// none and the default theme is meant.
+    pub fn theme_plugin(&self) -> Option<Spanned<String>> {
+        let plugin = self.theme.as_ref()?.plugin.as_ref()?;
+        Some(Spanned::new(plugin.value.to_string(), plugin.span))
+    }
+
     /// The tokens `[theme]` sets, each name and value as written with its place, in the order
     /// written.
     pub fn tokens(&self) -> impl Iterator<Item = (Spanned<&str>, Spanned<&str>)> {

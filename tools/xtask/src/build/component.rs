@@ -47,7 +47,7 @@ impl Components {
     /// Where the components are written, relative to the root.
     pub(crate) const DIR: &'static str = "target/plugin";
 
-    const GUESTS: [Guest; 5] = [
+    const GUESTS: [Guest; 6] = [
         Guest {
             package: "uses-ink-format-markdown-guest",
             name: "format-markdown",
@@ -59,11 +59,12 @@ impl Components {
             bundled: Some("ink:format-obsidian"),
         },
         Guest { package: "uses-ink-theme-quiet-guest", name: "theme-quiet", bundled: Some("ink:theme-quiet") },
+        Guest { package: "uses-ink-theme-doodle-guest", name: "theme-doodle", bundled: Some("ink:theme-doodle") },
         Guest { package: "uses-ink-source-git-guest", name: "source-git", bundled: Some("ink:source-git") },
         Guest { package: "uses-ink-host-wasmtime-hostile", name: "hostile", bundled: None },
     ];
 
-    const BUILD: Cargo<[&'static str; 5]> = Cargo {
+    const BUILD: Cargo<[&'static str; 6]> = Cargo {
         command: Command::Build,
         scope: [
             Self::GUESTS[0].package,
@@ -71,6 +72,7 @@ impl Components {
             Self::GUESTS[2].package,
             Self::GUESTS[3].package,
             Self::GUESTS[4].package,
+            Self::GUESTS[5].package,
         ],
         flags: &[Flag::Component],
         target: Target::Browser,

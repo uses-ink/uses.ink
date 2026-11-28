@@ -23,7 +23,6 @@ mod code;
 mod math;
 mod note;
 mod picture;
-mod voice;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -39,13 +38,12 @@ use unspliced::{Class, HERE, Halt, Id, Marks, Render, Sink, Split, Url, html};
 use math::Placement;
 use picture::Shown;
 
-use crate::notebook::hand;
 use crate::style::quiet;
-use crate::tokens::Flow;
+use crate::tokens::Dress;
 
 /// Why a page was not written whole. Either is a bug in the theme, never in the page.
 #[derive(Debug)]
-pub(crate) enum Unwritten {
+pub enum Unwritten {
     /// The sink refused a write.
     Halt(Halt),
     /// A shell holds no [`HERE`], or several.
@@ -70,37 +68,16 @@ enum Spacing {
     Loose,
 }
 
-/// How a page of panels opens: with the links of its own navigation, or with its first panel.
-pub(crate) struct Opening;
-
-impl Opening {
-    /// The links a page of panels opens with: a first paragraph that is nothing but links, which
-    /// is the page's own navigation (anchors of its panels, or places it points to), and the
-    /// blocks after it.
-    pub(crate) fn links(blocks: &[Block]) -> (Option<&Block>, &[Block]) {
-        match blocks.split_first() {
-            Some((first @ Block::Paragraph(inlines), rest))
-                if inlines.iter().any(|inline| matches!(inline, Inline::Link { .. }))
-                    && inlines.iter().all(|inline| match inline {
-                        Inline::Link { .. } | Inline::SoftBreak => true,
-                        Inline::Text(text) => text.trim().is_empty(),
-                        _ => false,
-                    }) =>
-            {
-                (Some(first), rest)
-            }
-            _ => (None, blocks),
-        }
-    }
-}
-
 /// What a writer reads: the page, the site its links resolve against, and the highlighter its
 /// code goes through.
 #[derive(Debug)]
-pub(crate) struct Source<'a, H> {
-    pub(crate) page: &'a Page,
-    pub(crate) site: &'a Site,
-    pub(crate) highlight: &'a H,
+pub struct Source<'a, H> {
+    /// The page.
+    pub page: &'a Page,
+    /// The site.
+    pub site: &'a Site,
+    /// The host's highlighter.
+    pub highlight: &'a H,
 }
 
 impl<H> Clone for Source<'_, H> {
@@ -113,7 +90,7 @@ impl<H> Copy for Source<'_, H> {}
 
 /// The walk over one page's document, writing into `out` and recording what it finds worth
 /// saying into `record`. After the first write `out` refuses, it writes nothing more.
-pub(crate) struct Writer<'a, H, R: ?Sized> {
+pub struct Writer<'a, H, R: ?Sized, D> {
     source: Source<'a, H>,
     out: &'a mut dyn Sink,
     record: &'a mut R,
@@ -121,8 +98,8 @@ pub(crate) struct Writer<'a, H, R: ?Sized> {
     failed: Option<Unwritten>,
     /// The list being written, for its items.
     spacing: Spacing,
-    /// How the blocks of the page are arranged.
-    flow: Flow,
+    /// The theme's dress: how the blocks of the page are arranged.
+    dress: D,
     /// How many references to each footnote are written so far.
     references: BTreeMap<FootnoteName, usize>,
     /// Each footnote's number, from 1 in the order listed: looked up once per reference, so
@@ -130,7 +107,7 @@ pub(crate) struct Writer<'a, H, R: ?Sized> {
     numbers: BTreeMap<&'a FootnoteName, usize>,
 }
 
-impl<H, R: ?Sized> fmt::Debug for Writer<'_, H, R> {
+impl<H, R: ?Sized, D> fmt::Debug for Writer<'_, H, R, D> {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.debug_struct("Writer")
             .field("page", &self.source.page.file)
@@ -139,33 +116,27 @@ impl<H, R: ?Sized> fmt::Debug for Writer<'_, H, R> {
     }
 }
 
-impl<'a, H: Highlight, R: engine::Sink + ?Sized> Writer<'a, H, R> {
-    /// A writer of the source's page.
-    pub(crate) fn new(source: Source<'a, H>, out: &'a mut dyn Sink, record: &'a mut R) -> Self {
+impl<'a, H: Highlight, R: engine::Sink + ?Sized, D: Dress> Writer<'a, H, R, D> {
+    /// A writer of the source's page, dressed as `dress` says.
+    pub fn new(source: Source<'a, H>, dress: D, out: &'a mut dyn Sink, record: &'a mut R) -> Self {
         let references = BTreeMap::new();
         let mut numbers = BTreeMap::new();
         for (at, footnote) in source.page.body.footnotes.iter().enumerate() {
             // the first of a name, as `Document::footnote_number` has it
             numbers.entry(&footnote.name).or_insert(at + 1);
         }
-        Self { source, out, record, failed: None, spacing: Spacing::Loose, flow: Flow::Page, references, numbers }
-    }
-
-    /// The same writer, arranging the page's blocks as `flow` says.
-    #[must_use]
-    pub(crate) fn arranged(self, flow: Flow) -> Self {
-        Self { flow, ..self }
+        Self { source, out, record, failed: None, spacing: Spacing::Loose, dress, references, numbers }
     }
 
     /// The page's document, written whole, or why it was not.
-    pub(crate) fn write(mut self) -> Result<(), Unwritten> {
+    pub fn write(mut self) -> Result<(), Unwritten> {
         let page = self.source.page;
         self.document(&page.body);
         self.failed.map_or(Ok(()), Err)
     }
 
     /// Writes `markup`.
-    fn put(&mut self, markup: impl Render) {
+    pub fn put(&mut self, markup: impl Render) {
         if self.failed.is_none()
             && let Err(halt) = markup.render(self.out)
         {
@@ -174,7 +145,7 @@ impl<'a, H: Highlight, R: engine::Sink + ?Sized> Writer<'a, H, R> {
     }
 
     /// Writes `shell` around what `inner` writes where the shell holds [`HERE`].
-    fn wrap(&mut self, shell: impl Render, inner: impl FnOnce(&mut Self)) {
+    pub fn wrap(&mut self, shell: impl Render, inner: impl FnOnce(&mut Self)) {
         if self.failed.is_some() {
             return;
         }
@@ -222,7 +193,7 @@ impl<'a, H: Highlight, R: engine::Sink + ?Sized> Writer<'a, H, R> {
 
     /// Where a link goes as a reader page writes it, or `None` when it goes nowhere: a page the
     /// site does not hold, or a kind of target this theme does not know.
-    fn href(&self, target: &LinkTarget) -> Option<String> {
+    pub fn href(&self, target: &LinkTarget) -> Option<String> {
         match target {
             LinkTarget::Page { id, anchor } => self.source.site.page(*id).map(|page| match anchor {
                 Some(anchor) => format!("{}#{anchor}", page.route),
@@ -234,23 +205,9 @@ impl<'a, H: Highlight, R: engine::Sink + ?Sized> Writer<'a, H, R> {
         }
     }
 
-    /// A page of panels: the blocks between two rules are a section, the first the hero; the
-    /// blocks after the last rule are the foot, when a rule is there. A first paragraph of only
-    /// links is the navigation, written before the hero.
-    fn panels(&mut self, blocks: &[Block]) {
-        let (links, blocks) = Opening::links(blocks);
-        if let Some(links) = links {
-            self.wrap(html! { nav.hand::NAV aria-label="Site" { (HERE) } }, |nav| nav.block(links));
-        }
-        let mut parts: Vec<&[Block]> = blocks.split(|block| matches!(block, Block::Rule)).collect();
-        let foot = if parts.len() > 1 { parts.pop() } else { None };
-        for (at, part) in parts.into_iter().enumerate() {
-            let hero = (at == 0).then_some(hand::HERO);
-            self.wrap(html! { section.hand::PANEL class=(hero) { (HERE) } }, |section| section.blocks(part));
-        }
-        if let Some(foot) = foot {
-            self.wrap(html! { footer.hand::END { (HERE) } }, |end| end.blocks(foot));
-        }
+    /// A paragraph of `inlines` as plain text in a `<p>`.
+    pub fn plain(&mut self, inlines: &[Inline]) {
+        self.wrap(html! { p { (HERE) } }, |p| p.inlines(inlines));
     }
 
     /// A callout; one a reader can fold is a `<details>`, open at first for `+`.
@@ -286,13 +243,11 @@ impl<'a, H: Highlight, R: engine::Sink + ?Sized> Writer<'a, H, R> {
     }
 }
 
-impl<H: Highlight, R: engine::Sink + ?Sized> Visit for Writer<'_, H, R> {
+impl<H: Highlight, R: engine::Sink + ?Sized, D: Dress> Visit for Writer<'_, H, R, D> {
     /// The blocks, then the footnotes in a section of their own.
     fn document(&mut self, document: &Document) {
-        match self.flow {
-            Flow::Page => self.blocks(&document.blocks),
-            Flow::Panels => self.panels(&document.blocks),
-        }
+        let dress = self.dress;
+        dress.arrange(self, &document.blocks);
         if !document.footnotes.is_empty() {
             let notes = html! { section.quiet::NOTES aria-label="Footnotes" { ol { (HERE) } } };
             self.wrap(notes, |notes| document.footnotes.iter().for_each(|footnote| notes.footnote(footnote)));
@@ -314,7 +269,10 @@ impl<H: Highlight, R: engine::Sink + ?Sized> Visit for Writer<'_, H, R> {
                     Err(_) => self.wrap(level.tag().with(content), |h| block.walk(h)),
                 }
             }
-            Block::Paragraph(inlines) => self.paragraph(inlines),
+            Block::Paragraph(inlines) => {
+                let dress = self.dress;
+                dress.paragraph(self, inlines);
+            }
             Block::List { ordered, tight, .. } => {
                 let outer = std::mem::replace(&mut self.spacing, if *tight { Spacing::Tight } else { Spacing::Loose });
                 match *ordered {

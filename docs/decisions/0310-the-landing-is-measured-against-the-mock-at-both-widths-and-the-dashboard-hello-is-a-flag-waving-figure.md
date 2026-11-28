@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0310 The landing is measured against the mock at both widths, and the dashboard's hello is a flag-waving figure
 
+Amended by 0360: the landing and docs it measures are built by `ink:theme-doodle`.
+
 Built (2026-11-28). This closes the list of what still differed in 0290. `cargo xtask shoot mock` now also takes the
 four dashboard screens of the mock (`dashboard/*.html`), so the dashboard and the landing are measured against the
 mock from the same engine, in the same browser, at 1440 and 390. The landing's `boxes` probe was read for both.

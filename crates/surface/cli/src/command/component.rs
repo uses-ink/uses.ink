@@ -1,7 +1,8 @@
 //! `ink build --check`: the site built twice, through the native plugins and through the same
-//! plugins as wasm components (decision 0035), refused when the deploys differ. The components
-//! are the ones `ink` carries (decision 0054) unless `--components` names a folder. Nothing is
-//! written; a difference is `build.check.mismatch`, a content failure (exit 1).
+//! plugins as wasm components (decision 0035), the theme being the one `[theme] use` names,
+//! refused when the deploys differ. The components are the ones `ink` carries (decision 0054)
+//! unless `--components` names a folder. Nothing is written; a difference is
+//! `build.check.mismatch`, a content failure (exit 1).
 
 use engine::{Host, Said};
 use host_wasmtime::{Budget, Cache, Component, Hosting, Runtime};
@@ -40,9 +41,6 @@ struct Compared {
 }
 
 impl Compare<'_> {
-    /// The theme the components build with.
-    const THEME: &'static str = "ink:theme-quiet";
-
     pub(crate) fn run(self, io: &mut Io<'_>) -> Result<Exit, Error> {
         let address = Address::from_flag(self.build.base.as_deref())?;
         let loaded = Source::new(&self.build.dir, &self.build.origin).load()?;
@@ -53,10 +51,11 @@ impl Compare<'_> {
         let runtime = Runtime::new(Budget::default(), Some(Cache::new(caching.root().join("components"))))
             .map_err(Self::plugin)?;
         let chosen = loaded.native;
-        let (held_format, held_theme) = (self.components.hold(chosen.id())?, self.components.hold(Self::THEME)?);
+        let id = loaded.plugin().id();
+        let (held_format, held_theme) = (self.components.hold(chosen.id())?, self.components.hold(id)?);
         let format = runtime.format(chosen.id(), held_format.bytes()).map_err(Self::plugin)?;
         let hosting = Hosting::at(address.base.clone()).tokened(loaded.tokens());
-        let theme = runtime.theme(Self::THEME, held_theme.bytes(), hosting).map_err(Self::plugin)?;
+        let theme = runtime.theme(id, held_theme.bytes(), hosting).map_err(Self::plugin)?;
         let through = Source::new(&self.build.dir, &self.build.origin).interpret(|_| (&format,))?;
         let built = through.through(&address, &theme, Host::new(&images));
 

@@ -760,8 +760,8 @@ struct Patch {
 }
 
 impl Patch {
-    /// Where the files are written: the marks of the reader theme.
-    const FOLDER: &'static str = "crates/runtime/plugin/theme/quiet/assets/marks";
+    /// Where the files are written: the marks of the doodle theme.
+    const FOLDER: &'static str = "crates/runtime/plugin/theme/doodle/assets/marks";
     /// The colours a page fills with.
     const COLOURS: [Colour; 4] = [Colour::Bucket, Colour::Sky, Colour::Mint, Colour::Pink];
     /// How many hands draw each colour.

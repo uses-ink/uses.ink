@@ -10,6 +10,7 @@ use model::{Diagnostic, Page, Problem, Site};
 use sdk::Host;
 use sdk::bind::ink::host::diagnostic;
 use sdk::bind::ink::model::{diagnostic as said, file, site as sited};
+use theme_quiet::Dress as _;
 
 use bind::exports::pages::{Guest, GuestRenderer};
 

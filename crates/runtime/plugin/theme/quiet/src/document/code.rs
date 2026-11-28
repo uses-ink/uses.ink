@@ -54,7 +54,7 @@ impl Shade {
     }
 }
 
-impl<H: Highlight, R: Sink + ?Sized> Writer<'_, H, R> {
+impl<H: Highlight, R: Sink + ?Sized, D: crate::tokens::Dress> Writer<'_, H, R, D> {
     /// A code block, highlighted when a grammar knows its language; otherwise as written, with
     /// `code.language.unknown`, or `render.page.failed` when the grammar itself failed.
     pub(super) fn code(&mut self, language: Option<&str>, text: &str) {

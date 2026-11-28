@@ -197,9 +197,22 @@ impl Order {
         // A dialect of markdown reads through the markdown format's comrak setup.
         ("uses-ink-format-obsidian", &["uses-ink-model", "uses-ink-format-markdown"]),
         ("uses-ink-host-image", &["uses-ink-model", "uses-ink-engine", "uses-ink-logging"]),
-        ("uses-ink-host-native", &["uses-ink-https", "uses-ink-model", "uses-ink-engine", "uses-ink-logging"]),
+        // it also holds the themes a site's `[theme] use` chooses among (decision 0360)
+        (
+            "uses-ink-host-native",
+            &[
+                "uses-ink-https",
+                "uses-ink-model",
+                "uses-ink-engine",
+                "uses-ink-logging",
+                "uses-ink-theme-doodle",
+                "uses-ink-theme-quiet",
+            ],
+        ),
         // A theme's native core implements the engine's Theme trait; its guest crate exports it.
-        ("uses-ink-theme-quiet", &["uses-ink-model", "uses-ink-engine", "uses-ink-token"]),
+        ("uses-ink-theme-quiet", &["uses-ink-model", "uses-ink-engine"]),
+        // the doodle theme is the quiet page dressed: it extends the quiet theme and wears the look of the token crate (decision 0360)
+        ("uses-ink-theme-doodle", &["uses-ink-model", "uses-ink-engine", "uses-ink-token", "uses-ink-theme-quiet"]),
         (
             "uses-ink-cli",
             &[
@@ -269,6 +282,10 @@ impl Order {
         ("uses-ink-format-markdown-guest", &["uses-ink-model", "uses-ink-sdk", "uses-ink-format-markdown"]),
         ("uses-ink-format-obsidian-guest", &["uses-ink-model", "uses-ink-sdk", "uses-ink-format-obsidian"]),
         ("uses-ink-theme-quiet-guest", &["uses-ink-model", "uses-ink-engine", "uses-ink-sdk", "uses-ink-theme-quiet"]),
+        (
+            "uses-ink-theme-doodle-guest",
+            &["uses-ink-model", "uses-ink-engine", "uses-ink-sdk", "uses-ink-theme-doodle"],
+        ),
         ("uses-ink-host-wasmtime-hostile", &["uses-ink-sdk"]),
         // The control plane (decision 0045): ports are crates that know the model and nothing of
         // an adapter; an adapter knows its port and its conformance suite, which is dev-only.
@@ -312,7 +329,6 @@ impl Order {
                 "uses-ink-host-image",
                 "uses-ink-host-native",
                 "uses-ink-model",
-                "uses-ink-theme-quiet",
                 "uses-ink-logging",
             ],
         ),

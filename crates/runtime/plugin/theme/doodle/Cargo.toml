@@ -1,0 +1,23 @@
+[package]
+name = "uses-ink-theme-doodle"
+description = "ink:theme-doodle: the quiet page wearing the doodle look, drawn by the pen, with a landing layout of panels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# the Theme trait the native core implements; `guest/` exports it as a component
+engine.workspace = true
+model.workspace = true
+theme-quiet.workspace = true
+token.workspace = true
+unspliced.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true

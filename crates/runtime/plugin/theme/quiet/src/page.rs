@@ -11,29 +11,22 @@ use model::{Block, Branch, Heading, Page, PageKind, Site, When};
 use unspliced::keyword::AriaCurrent;
 use unspliced::{Class, HERE, Halt, Id, Lazy, Render, Sink, Split, Url, html};
 
-use crate::document::{Opening, Source, Unwritten, Writer};
-use crate::notebook::{Notebook, hand};
+use crate::document::{Source, Unwritten, Writer};
 use crate::style::quiet;
-use crate::tokens::{Flow, Look, Navigation, Tokens};
+use crate::tokens::{Dress, Foot, Navigation};
 
 /// The routes the theme links from every page's head.
 pub(crate) const STYLE: &str = "/style.css";
 pub(crate) const CODE: &str = "/code.css";
-/// The stylesheet of a look other than the theme's own.
-pub(crate) const LOOK: &str = "/look.css";
-/// The mark the look draws before the site's name on a page of panels.
-const LOGO: &str = "/marks/logo-open.svg";
-/// The small mark of the signature.
-const MARK: &str = "/marks/mark.svg";
 const ATOM: &str = "/feed.xml";
 const RSS: &str = "/rss.xml";
 
 /// One whole page.
 #[derive(Debug)]
-pub(crate) struct Layout<'a, H> {
+pub(crate) struct Layout<'a, H, D> {
     pub(crate) source: Source<'a, H>,
     pub(crate) base: &'a BaseUrl,
-    pub(crate) tokens: Tokens,
+    pub(crate) dress: D,
 }
 
 /// A page's `<title>`: the site alone on the home, else `<page> - <site>`.
@@ -51,26 +44,16 @@ impl fmt::Display for Title<'_> {
     }
 }
 
-impl<H: Highlight> Layout<'_, H> {
+impl<H: Highlight, D: Dress> Layout<'_, H, D> {
     /// Whether the page needs the title as its heading: not when its text starts with one.
     fn is_titled(&self) -> bool {
-        let (_, blocks) = Opening::links(&self.source.page.body.blocks);
+        let blocks = self.dress.opened(&self.source.page.body.blocks);
         !matches!(blocks.first(), Some(Block::Heading { level, .. }) if level.get() == 1)
     }
 
     /// Whether the page is drawn with the site's folders, its outline and its neighbours.
     fn is_docs(&self) -> bool {
-        self.tokens.navigation == Navigation::Docs
-    }
-
-    /// Whether the page wears the hand-drawn look.
-    fn is_drawn(&self) -> bool {
-        self.tokens.look == Look::UsesInk
-    }
-
-    /// Whether the page is a page of panels, which has no footer of the theme's: its last panel is one.
-    fn is_panels(&self) -> bool {
-        self.tokens.layout == Flow::Panels
+        self.dress.navigation() == Navigation::Docs
     }
 
     /// Whether the engine writes feeds: when a post is dated.
@@ -83,16 +66,15 @@ impl<H: Highlight> Layout<'_, H> {
     pub(crate) fn write<R: engine::Sink + ?Sized>(&self, out: &mut dyn Sink, record: &mut R) -> Result<(), Unwritten> {
         let (page, identity) = (self.source.page, self.source.site.identity());
         let docs = self.is_docs();
-        let panels = self.is_panels();
         let shell = html! {
             doctype
             html lang=(identity.language.as_ref()) {
                 (Lazy(|out: &mut dyn Sink| self.head(out)))
-                body class=(panels.then_some(hand::SHOW)) {
+                body class=(self.dress.body()) {
                     div.quiet::PAGE class=(docs.then_some(quiet::WIDE)) {
                         header.quiet::HEAD {
                             a.quiet::SITE href=(Url::new("/")) {
-                                @if panels { img.hand::LOGO src=(Url::new(LOGO)) alt="" width=(44) height=(44); }
+                                @if let Some(mark) = self.dress.logo() { img class=(Some(mark.class)) src=(Url::new(mark.route)) alt="" width=(mark.size) height=(mark.size); }
                                 (&identity.title)
                             }
                             (Lazy(|out: &mut dyn Sink| self.nav(out)))
@@ -119,32 +101,14 @@ impl<H: Highlight> Layout<'_, H> {
         };
         let split = Split::new(&shell).map_err(Unwritten::Marks)?;
         split.head(out).map_err(Unwritten::Halt)?;
-        Writer::new(self.source, out, record).arranged(self.tokens.layout).write()?;
+        Writer::new(self.source, self.dress, out, record).write()?;
         split.tail(out).map_err(Unwritten::Halt)
     }
 
-    /// The footer of the page: the site's name, or in the drawn look the signature; a page of
-    /// panels has none, since its last panel is one.
+    /// The footer of the page, as the theme's dress writes it.
     fn foot(&self, out: &mut dyn Sink) -> Result<(), Halt> {
-        if self.is_panels() {
-            Ok(())
-        } else if self.is_drawn() {
-            html! { footer.quiet::FOOT { (Lazy(|out: &mut dyn Sink| self.signature(out))) } }.render(out)
-        } else {
-            html! { footer.quiet::FOOT { p { (&self.source.site.identity().title) } } }.render(out)
-        }
-    }
-
-    /// The footer of the drawn look: the feed when there is one, and the one line uses.ink signs.
-    fn signature(&self, out: &mut dyn Sink) -> Result<(), Halt> {
-        let feeds = self.has_feeds();
-        html! {
-            @if feeds { a href=(Url::new(ATOM)) { "feed" } }
-            @if let Ok(home) = Url::checked("https://uses.ink") {
-                a.hand::MADE href=(home) { img src=(Url::new(MARK)) alt="" width=(22) height=(22); "made with uses.ink" }
-            }
-        }
-        .render(out)
+        let title = &self.source.site.identity().title;
+        self.dress.foot(Foot { title, feeds: self.has_feeds() }, out)
     }
 
     fn head(&self, out: &mut dyn Sink) -> Result<(), Halt> {
@@ -154,7 +118,6 @@ impl<H: Highlight> Layout<'_, H> {
         let canonical = self.base.at(&page.route);
         let kind = if page.kind == PageKind::Post { "article" } else { "website" };
         let feeds = self.has_feeds();
-        let look = self.tokens.look != Look::Quiet;
         html! {
         head {
             meta charset="utf-8";
@@ -164,7 +127,7 @@ impl<H: Highlight> Layout<'_, H> {
             @if let Ok(url) = Url::checked(&canonical) { link rel="canonical" href=(url); }
             link rel="stylesheet" href=(Url::new(STYLE));
             link rel="stylesheet" href=(Url::new(CODE));
-            @if look { link rel="stylesheet" href=(Url::new(LOOK)); link rel="stylesheet" href=(Url::new(Notebook::SHEET)); }
+            @for sheet in self.dress.sheets() { link rel="stylesheet" href=(Url::new(sheet)); }
             @if feeds {
                 link rel="alternate" type="application/atom+xml" title=(&identity.title) href=(Url::new(ATOM));
                 link rel="alternate" type="application/rss+xml" title=(&identity.title) href=(Url::new(RSS));

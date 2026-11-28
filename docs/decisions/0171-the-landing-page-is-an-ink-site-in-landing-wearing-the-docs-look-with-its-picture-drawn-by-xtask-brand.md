@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0171 The landing page is an `ink` site in `landing/`, wearing the docs look, with its picture drawn by `cargo xtask brand`
 
+Amended by 0360: the landing is built by `ink:theme-doodle`, not by a token of the quiet theme.
+
 Built (2026-11-28), the landing item of M5. It replaces the roadmap's plan to serve the landing from the
 `web` crate with the pen as a wasm module: the owner asked for a static page with no JavaScript, and a
 site the product builds is the second dogfood after the docs (0120).

@@ -297,13 +297,14 @@ extra route is `theme.route.collision`, never an overwrite.
 | Layer | Author does | Mechanism |
 |---|---|---|
 | 0 | nothing | `ink:theme-quiet` |
-| 1 | set tokens | `[theme] look = "uses-ink"`; tokens are typed by the theme's `describe()`; an unknown token or bad value is a diagnostic |
+| 1 | set tokens | `[theme] navigation = "docs"`; tokens are typed by the theme's `describe()`; an unknown token or bad value is a diagnostic |
 | 2 | add CSS | `theme/custom.css`, appended after the theme's CSS |
 | 3 | override a named slot | a theme declares slots in `describe()` (`header`, `footer`, `post-meta`); the author's `theme/<slot>.html` is rendered by the host with minijinja against the typed page data and handed to the theme |
 | 4 | another theme | `theme = "bob:theme-zine@1.2.0"`, pinned in `ink.lock` |
 
-First-party themes: `ink:theme-quiet` (default, calm, the author's voice), which also wears the hand-drawn look,
-`look = "uses-ink"` (0180; 0016 named a second theme, which was not built).
+First-party themes: `ink:theme-quiet` (default, plain, the author's voice) and `ink:theme-doodle`, the hand-drawn
+look of uses.ink, which is the quiet page dressed (0016 named it, 0180 built the look, 0360 made it a theme). A site
+chooses with `[theme] use`; `docs/site.md` lists both.
 
 ## 8. The pen
 
@@ -381,8 +382,7 @@ exclude = ["notes/private/**"]
 
 [theme]
 use = "ink:theme-quiet"              # slot choice; omitted means the default, recorded as a notice
-look = "uses-ink"                   # every other key is a token the chosen theme declared (0142)
-navigation = "docs"                  # theme-quiet: a sidebar, an outline, previous and next (0141)
+navigation = "docs"                  # every other key is a token the chosen theme declared (0142): a sidebar, an outline, previous and next (0141)
 
 [image]                              # defaults shown; every key is optional and range-checked
 widths = [480, 960, 1440]            # pixel widths of the copies, narrowest first, each 1 to 65535

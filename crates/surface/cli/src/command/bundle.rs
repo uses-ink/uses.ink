@@ -1,5 +1,5 @@
 //! The first-party components `ink` carries (decision 0054): `ink:format-markdown`,
-//! `ink:format-obsidian`, `ink:theme-quiet` and `ink:source-git`, embedded by the build script
+//! `ink:format-obsidian`, `ink:theme-quiet`, `ink:theme-doodle` and `ink:source-git`, embedded by the build script
 //! from what `cargo xtask component` built. The registry is generated, so a component added to
 //! xtask's guest list is carried with no edit here.
 //!
@@ -166,7 +166,8 @@ mod tests {
     #[test]
     fn first_party() {
         let ids: Vec<_> = Bundled::all().iter().map(|entry| entry.id).collect();
-        let held = ["ink:format-markdown", "ink:format-obsidian", "ink:theme-quiet", "ink:source-git"];
+        let held =
+            ["ink:format-markdown", "ink:format-obsidian", "ink:theme-quiet", "ink:theme-doodle", "ink:source-git"];
         assert!(ids.is_empty() || ids == held, "{ids:?}");
     }
 

@@ -9,6 +9,8 @@ supersedes: []
 
 ## 0180 The uses.ink look is the doodle design pass, drawn once by the pen and laid out by CSS in `theme-quiet`
 
+Amended by 0360: the look, its marks, faces and stylesheet moved from `theme-quiet` into their own theme crate, `ink:theme-doodle`, and `look = "uses-ink"` became the look `doodle` of `token.toml`; where this text says `theme-quiet`, read `theme-doodle`.
+
 Built (2026-11-28). The owner looked at the docs site and the landing and said neither looks like the
 design pass. They were right: 0142 filled `[look.uses-ink]` with a warm cream paper, a near-black ink and a
 Literata page, a palette it called "restrained and meant to be replaced", and nothing in the design pass

@@ -6,10 +6,9 @@ use std::path::Path;
 
 use config::{Config, Parsed};
 use engine::{BaseUrl, Blobs, Cache, Chosen, Engine, Formats, Host, Images, NoPins, RenderSettings, Theme, Understood};
-use host_native::{Folder, Grammars, Memory, Read, Repository, Revision};
+use host_native::{Folder, Memory, Plugin, Read, Repository, Revision, Selected};
 use model::record::{Build, Inputs};
 use model::{Announcement, ContentPath, Diagnostic, Hash, Manifest, Notice, Problem, Snapshot, Subject, Version};
-use theme_quiet::{Quiet, Tokens};
 
 use crate::command::explain::asked::Asked;
 use crate::command::format::Native;
@@ -226,13 +225,11 @@ impl Loaded {
         self.understood.record(&self.snapshot, inputs)
     }
 
-    /// Renders the site through `ink:theme-quiet`, its images through the host's image work, if
-    /// interpreting gave one.
+    /// Renders the site through the theme `[theme] use` chose (`ink:theme-quiet` when it names
+    /// none), its images through the host's image work, if interpreting gave one.
     pub(crate) fn render<I: Images, C: Cache>(&self, address: &Address, host: Host<'_, I, C>) -> Rendering {
-        match self.dressed() {
-            Ok(tokens) => {
-                self.through(address, &Quiet::new(address.base.clone(), Grammars::default()).tokened(tokens), host)
-            }
+        match self.dressed(address) {
+            Ok(theme) => self.through(address, &theme, host),
             Err(refused) => {
                 let mut diagnostics = self.understood.diagnostics.clone();
                 diagnostics.extend(refused);
@@ -243,22 +240,30 @@ impl Loaded {
         }
     }
 
+    /// The theme the components are asked for: the one `[theme] use` names, or the default one
+    /// when it names none or one this host does not hold, which `render` refuses and says.
+    pub(crate) fn plugin(&self) -> Plugin {
+        self.config.theme_plugin().and_then(|asked| Plugin::named(&asked.value)).unwrap_or(Plugin::Quiet)
+    }
+
     /// The tokens `[theme]` sets, each name and word as written: what a component is given.
     pub(crate) fn tokens(&self) -> Vec<(String, String)> {
         self.config.tokens().map(|(name, value)| (name.value.to_owned(), value.value.to_owned())).collect()
     }
 
-    /// The tokens the theme takes from `[theme]`, or a diagnostic for each it refuses, about
-    /// `ink.toml` at the place the token is written.
-    fn dressed(&self) -> Result<Tokens, Vec<Diagnostic>> {
+    /// The theme `[theme]` chose with its tokens, or a diagnostic for each refusal, about
+    /// `ink.toml` at the place it is written.
+    fn dressed(&self, address: &Address) -> Result<Selected, Vec<Diagnostic>> {
         let file = CONFIG.parse().ok().map(Subject::File);
-        Tokens::gather(self.config.tokens()).map_err(|refused| {
-            let about = |diagnostic: Diagnostic| match &file {
-                Some(file) => diagnostic.on(file.clone()),
-                None => diagnostic,
-            };
-            refused.into_iter().map(about).collect()
-        })
+        Selected::choose(address.base.clone(), self.config.theme_plugin().as_ref(), self.config.tokens()).map_err(
+            |refused| {
+                let about = |diagnostic: Diagnostic| match &file {
+                    Some(file) => diagnostic.on(file.clone()),
+                    None => diagnostic,
+                };
+                refused.into_iter().map(about).collect()
+            },
+        )
     }
 
     /// Renders the site through `theme`, its images through `images`, if interpreting gave one.

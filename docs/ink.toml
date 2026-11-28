@@ -21,11 +21,10 @@ exclude = [
 kind = "page"
 order = "route"
 
-# The documentation look (decision 0142) and the sidebar, outline and previous and next links
-# (decision 0141).
+# The documentation theme (decisions 0142 and 0360) and the sidebar, outline and previous and
+# next links (decision 0141).
 [theme]
-use = "ink:theme-quiet"
-look = "uses-ink"
+use = "ink:theme-doodle"
 navigation = "docs"
 
 [site]

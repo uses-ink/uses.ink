@@ -2,7 +2,8 @@
 //! one commit, with dates from its history) read into a [`Snapshot`](model::Snapshot),
 //! blob stores that implement [`engine::Blobs`], [`Disk`], a cache in a folder that
 //! implements [`engine::Cache`], and [`Grammars`], which highlight code for a
-//! theme through arborium's tree-sitter grammars (decision 0039).
+//! theme through arborium's tree-sitter grammars (decision 0039), and [`Selected`], the theme a
+//! site's `[theme] use` chose among the ones this host holds (decision 0360).
 //!
 //! [`Folder::read`] walks a folder in byte order of its names, so the same folder always gives
 //! the same snapshot. It skips `.git` and `.jj` and nothing else on its own: which files are part
@@ -29,6 +30,7 @@ mod git;
 mod handle;
 mod highlight;
 mod read;
+mod theme;
 
 pub use blob::{Memory, Store, StoreError};
 pub use budget::Budget;
@@ -39,3 +41,4 @@ pub use folder::Folder;
 pub use git::{Limits as GitLimits, Repository, Revision};
 pub use highlight::{GrammarError, Grammars};
 pub use read::{Read, Skip, Skipped};
+pub use theme::{Plugin, Selected};

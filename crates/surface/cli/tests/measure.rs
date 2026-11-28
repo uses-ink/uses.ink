@@ -38,7 +38,7 @@ fn run(args: &[&str]) {
 fn measure() {
     let size = std::fs::metadata(INK).unwrap().len();
     let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/plugin");
-    let carried: u64 = ["format-markdown", "format-obsidian", "theme-quiet", "source-git"]
+    let carried: u64 = ["format-markdown", "format-obsidian", "theme-quiet", "theme-doodle", "source-git"]
         .iter()
         .filter_map(|name| std::fs::metadata(plugins.join(format!("{name}.wasm"))).ok())
         .map(|meta| meta.len())
