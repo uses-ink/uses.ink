@@ -17,9 +17,17 @@ use std::time::{Duration, Instant};
 
 use rig::{Machine, Server};
 
+/// Pages in the site: a build of them takes about a second on a debug binary, so it is seen
+/// running, and it still lets the whole test end well inside the 20 s ceiling of a CI run.
+const PAGES: usize = 300;
+
+/// The most the whole test may take. Past this it fails by name instead of being killed by the
+/// runner, and its message says where the time went.
+const BUDGET: Duration = Duration::from_secs(15);
+
 /// A site of many pages, so its build runs long enough to be seen running.
 fn big(machine: &Machine<'_>) {
-    for page in 0..2500 {
+    for page in 0..PAGES {
         let text =
             format!("---\ntitle: Page {page}\n---\n# Page {page}\n\nBody of page {page}, with some words in it.\n");
         machine.write(&format!("posts/p{page}.md"), &text);
@@ -29,7 +37,10 @@ fn big(machine: &Machine<'_>) {
 
 #[test]
 fn a_running_build_shows_what_it_has_said_on_its_page_and_in_the_terminal() {
-    let server = Server::start("live-log", &["--site-ttl", "0"]);
+    let began = Instant::now();
+    // the server refuses signed calls for as long as its skew window after it starts (10 s by the
+    // rig's default), and nothing here needs the window: the machine and the server share a clock
+    let server = Server::start("live-log", &["--site-ttl", "0", "--auth-skew", "1"]);
     let link = server.links().pop().unwrap();
     let path = link[link.find("/login/").unwrap()..].to_owned();
     let mut owner = server.browser();
@@ -66,7 +77,7 @@ fn a_running_build_shows_what_it_has_said_on_its_page_and_in_the_terminal() {
     }
 
     // the terminal follows the build to its end and prints each event once, in order
-    let logs = machine.ink(&["logs", &build[..8], "--json"]);
+    let logs = machine.ink(&["logs", &build[..8], "--poll", "20", "--json"]);
     assert_eq!(logs.code, 0, "{}", logs.said());
     let events = logs.json()["events"].as_array().unwrap().clone();
     let names: Vec<&str> = events.iter().map(|event| event["event"].as_str().unwrap()).collect();
