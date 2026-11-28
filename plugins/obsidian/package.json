@@ -1,0 +1,17 @@
+{
+  "name": "uses-ink-obsidian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Publish an Obsidian vault to uses.ink",
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.0",
+    "esbuild": "0.25.5",
+    "typescript": "5.8.3"
+  }
+}

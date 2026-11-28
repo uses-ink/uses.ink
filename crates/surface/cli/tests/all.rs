@@ -55,6 +55,7 @@ mod site;
 mod tree;
 mod upload;
 mod vault;
+mod vectors;
 
 /// A file in `tests/` that no `mod` above names would never run.
 #[test]

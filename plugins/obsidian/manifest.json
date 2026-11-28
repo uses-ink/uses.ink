@@ -1,0 +1,9 @@
+{
+  "id": "uses-ink",
+  "name": "uses.ink",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Publish this vault to uses.ink with one command.",
+  "author": "uses.ink",
+  "isDesktopOnly": false
+}
