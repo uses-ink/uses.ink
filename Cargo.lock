@@ -6996,6 +6996,8 @@ dependencies = [
  "uses-ink-edge-object-build",
  "uses-ink-edge-object-nonce",
  "uses-ink-logging",
+ "uses-ink-mail",
+ "uses-ink-mail-cf",
  "uses-ink-model",
  "uses-ink-queue-rows",
  "uses-ink-secret-local",

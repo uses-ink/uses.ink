@@ -24,8 +24,10 @@ mod serve;
 
 #[cfg(target_arch = "wasm32")]
 mod platform;
+#[cfg(target_arch = "wasm32")]
+mod post;
 
-pub use api::{Gate, Hosting, Pending, Pinned, Unready, Vars, Wired};
+pub use api::{Entering, Exposed, Gate, Hosting, Mailing, Pending, Pinned, Unready, UnknownExpiry, Vars, Wired};
 pub use builds::{Begin, Building, Held, Live, Log, Settings, Streamed, Taken, Unset};
 pub use harness::Hosted;
 pub use nonce::{Act, Answer, Malformed, Serving, Told, Wire};
@@ -38,5 +40,7 @@ pub use api::Calls;
 pub use nonce::{Remote, Unreached};
 #[cfg(target_arch = "wasm32")]
 pub use platform::Platform;
+#[cfg(target_arch = "wasm32")]
+pub use post::{Post, Relay, Telling, Undelivered};
 #[cfg(target_arch = "wasm32")]
 pub use serve::{Answered, Serve};

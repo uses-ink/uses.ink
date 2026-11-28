@@ -9,11 +9,11 @@ use control::{Control, Origin};
 use db_d1::D1;
 use edge::{Edge, Limits};
 use edge_api::Limits as Budget;
-use edge_worker::{Calls, Hosting, Platform, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
+use edge_worker::{Calls, Hosting, Platform, Post, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
 use queue_cf::{Cf, Queues};
 use queue_rows::Local;
 use secret_worker::Worker;
-use worker::{Env, Request, Response, console_error};
+use worker::{Context, Env, Request, Response, console_error};
 
 /// The row adapter, shared by every port that reads rows.
 type Store = Arc<D1>;
@@ -97,6 +97,7 @@ impl Vars for Bindings<'_> {
 pub(crate) struct Product {
     api: Calls<Answers>,
     host: String,
+    post: Rc<Post>,
     serve: Serve<Sited<Ports, Platform>, Stored<R2>>,
 }
 
@@ -140,10 +141,11 @@ impl Product {
         let nonces = || Ok::<_, Unstarted>(Remote::new(Self::bound("NONCES", env.durable_object("NONCES"))?));
         let (host, limits): (String, Budget) = (hosting.api().to_owned(), hosting.limits());
         let lookup = hosting.lookup();
+        let post = Rc::new(Post::new(hosting.entering().mailing(), hosting.entering().outbox().clone()));
         let wired = hosting.wire((Arc::clone(&ports), db), (nonces()?, nonces()?), (Platform, Platform));
         let sites = Sited::new(Control::new(ports, origin), Platform, &lookup);
         let edge = Edge::new(sites, Stored::new(R2::new(bucket()?)), Limits::default()).map_err(Unstarted::Edge)?;
-        Ok(Self { api: Calls::new(wired, limits), host, serve: Serve::new(edge) })
+        Ok(Self { api: Calls::new(wired, limits), host, post, serve: Serve::new(edge) })
     }
 
     /// The API's answer to `request`, whatever its path: the builds' routes ask it who may read.
@@ -165,15 +167,23 @@ impl Product {
         Ok(authority == self.host)
     }
 
-    /// Answers `request`: the API on its host, the serve path on every other.
-    pub(crate) async fn respond(&self, mut request: Request) -> worker::Result<Response> {
+    /// Answers `request`: the API on its host, the serve path on every other. What the door put in
+    /// the outbox is sent after the answer, kept alive by `context`.
+    pub(crate) async fn respond(&self, mut request: Request, context: &Context) -> worker::Result<Response> {
         let url = request.url()?;
         let authority = url.port().map_or_else(
             || url.host_str().unwrap_or_default().to_owned(),
             |port| format!("{}:{port}", url.host_str().unwrap_or_default()),
         );
         if authority == self.host {
-            self.api.respond(&mut request).await
+            let answered = self.api.respond(&mut request).await;
+            if self.post.waiting() {
+                let post = Rc::clone(&self.post);
+                context.wait_until(async move {
+                    post.deliver().await;
+                });
+            }
+            answered
         } else {
             Ok(self.serve.respond(&request).await?.response)
         }

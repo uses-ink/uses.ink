@@ -24,6 +24,7 @@ edge-object-build.workspace = true
 edge-object-nonce.workspace = true
 jiff.workspace = true
 logging.workspace = true
+mail.workspace = true
 model.workspace = true
 queue-rows.workspace = true
 send_wrapper.workspace = true
@@ -35,6 +36,7 @@ watch.workspace = true
 # a Durable Object stub, a clock and a request exist only inside a Worker
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 futures-util.workspace = true
+mail-cf.workspace = true
 worker.workspace = true
 
 [dev-dependencies]

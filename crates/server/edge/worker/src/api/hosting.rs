@@ -12,14 +12,16 @@ use control::{AccountKind, Control, Id, NewAccount, Origin, Ports, Refusal};
 use db::Db;
 use edge_api::view::Problem;
 use edge_api::{
-    Answers, Api, Closing, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing, Status,
-    Window,
+    Answers, Api, Closing, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing,
+    Status, Window,
 };
 use edge_control::Settings as Lookup;
 use jiff::Timestamp;
 use sig::Audience;
 use watch::Previews;
 
+use crate::api::entry::Entering;
+use crate::api::reading::Reading;
 use crate::api::{Gate, Pinned};
 
 /// Where a Worker's variables are read from.
@@ -48,7 +50,7 @@ pub enum Unready {
 
 impl Unready {
     /// The error of a variable `name` that did not read, for `map_err`.
-    fn invalid<E: Error + Send + Sync + 'static>(name: &'static str) -> impl FnOnce(E) -> Self {
+    pub(crate) fn invalid<E: Error + Send + Sync + 'static>(name: &'static str) -> impl FnOnce(E) -> Self {
         move |source| Self::Invalid { name, source: Box::new(source) }
     }
 }
@@ -71,21 +73,6 @@ impl Error for Unready {
     }
 }
 
-/// Reads variables as text and numbers, naming the one that failed.
-struct Reading<'a, V>(&'a V);
-
-impl<V: Vars> Reading<'_, V> {
-    /// The text of `name`, which must be set.
-    fn text(&self, name: &'static str) -> Result<String, Unready> {
-        self.0.var(name).ok_or(Unready::Missing { name })
-    }
-
-    /// The number in `name`, or none when it is not set.
-    fn number(&self, name: &'static str) -> Result<Option<u64>, Unready> {
-        self.0.var(name).map(|text| text.trim().parse::<u64>().map_err(Unready::invalid(name))).transpose()
-    }
-}
-
 /// What the Worker's variables say about its API.
 #[derive(Debug)]
 pub struct Hosting {
@@ -96,6 +83,7 @@ pub struct Hosting {
     limits: Limits,
     window: Window,
     lookup: Lookup,
+    entering: Entering,
 }
 
 impl Hosting {
@@ -106,10 +94,12 @@ impl Hosting {
     /// `API_HOST` (the host that answers the API, with its port when it has one), `AUDIENCE`
     /// (what signatures are made for, `API_HOST` when it is not set), `OPERATOR_KEYS` (the text of
     /// the operator's keys file), and the limits `API_BODY`, `UPLOAD_BYTES`, `UPLOAD_FILES`,
-    /// `UPLOAD_FILE`, `UPLOAD_TREE`, `UPLOAD_PART` and `EXPORT_BYTES`, and `AUTH_SKEW` (the seconds a signature may be off by).
+    /// `UPLOAD_FILE`, `UPLOAD_TREE`, `UPLOAD_PART` and `EXPORT_BYTES`, and `AUTH_SKEW` (the seconds a signature may be off by),
+    /// and the variables of the door and its mail, which `Entering` lists.
     pub fn read(vars: &impl Vars) -> Result<Self, Unready> {
         let reading = Reading(vars);
-        let url = model::ExternalUrl::parse(reading.text("ORIGIN")?).map_err(Unready::invalid("ORIGIN"))?;
+        let site = reading.text("ORIGIN")?;
+        let url = model::ExternalUrl::parse(site.clone()).map_err(Unready::invalid("ORIGIN"))?;
         let origin = Origin::try_from(&url).map_err(Unready::invalid("ORIGIN"))?;
         let api = reading.text("API_HOST")?;
         let audience = Audience::parse(&vars.var("AUDIENCE").unwrap_or_else(|| api.clone()))
@@ -118,7 +108,8 @@ impl Hosting {
         let limits = Self::ceilings(&reading)?;
         let window = Self::skew(vars)?;
         let lookup = Self::lookup_of(&reading)?;
-        Ok(Self { origin, api, audience, operators, limits, window, lookup })
+        let entering = Entering::read(&reading, &site, &api)?;
+        Ok(Self { origin, api, audience, operators, limits, window, lookup, entering })
     }
 
     /// The lookup of the serve path: `LOOKUP_TTL` seconds a live deploy is remembered (ten when it
@@ -183,6 +174,11 @@ impl Hosting {
         self.limits
     }
 
+    /// What signing in is set by, and where its mail goes.
+    pub const fn entering(&self) -> &Entering {
+        &self.entering
+    }
+
     /// The operator's keys.
     pub const fn operators(&self) -> &Pinned {
         &self.operators
@@ -201,17 +197,21 @@ impl Hosting {
         let (ports, db) = stores;
         let owner: Id<AccountKind> = Id::from_bytes(Self::OWNER);
         let control = || Control::new(ports.clone(), self.origin.clone());
-        let enrol = Enrol::new(db, Settings::default(), Closing::default());
+        let enrol = Enrol::new(db.clone(), Settings::default(), Closing::default());
         let mut signing = Signing::new(self.audience, owner);
         signing.window = self.window;
         // the nonce store outlives an isolate and keeps the barrier of the boot rule itself
         let signatures =
             Signatures::with_nonces(enrol.keys().clone(), (clocks.0.clone(), self.operators), signing, nonces.0)
                 .booted(Timestamp::UNIX_EPOCH);
+        let enrol_door = enrol.clone();
         let api = Api::new(control(), (signatures, enrol), clocks.clone(), self.limits);
         let hooks = Hooks::new(control(), nonces.1, clocks.clone(), (Forges::default(), Previews::DEFAULT));
+        let door = Door::new(self.entering.entry(db.clone()), clocks.clone(), enrol_door, self.entering.config())
+            .with_roster(control::Roster::new(db));
+        let door = self.entering.origins().iter().fold(door, |door, origin| door.with_origin(origin.as_str()));
         Wired {
-            calls: Gate::new(Routed::new(api, hooks)),
+            calls: Gate::new(Routed::new(Routed::new(api, hooks), door)),
             control: control(),
             owner,
             clock: clocks.0,
@@ -223,7 +223,12 @@ impl Hosting {
 }
 
 /// The routes the API answers: signed calls and webhooks, behind the pending ones.
-type Routes<P, N, K, D> = Gate<Routed<Api<P, Signatures<<P as Ports>::Db, K, Pinned, N>, K, D>, Hooks<P, N, K, D>>>;
+type Routes<P, N, K, D> = Gate<
+    Routed<
+        Routed<Api<P, Signatures<<P as Ports>::Db, K, Pinned, N>, K, D>, Hooks<P, N, K, D>>,
+        Door<<P as Ports>::Db, K, D>,
+    >,
+>;
 
 /// The API a Worker answers with: signed calls, the webhooks, and the pending routes in front.
 pub struct Wired<P: Ports, N, K, D> {

@@ -66,6 +66,7 @@ secret-conformance = { package = "uses-ink-secret-conformance", path = "crates/p
 secret-local = { package = "uses-ink-secret-local", path = "crates/port/secret/local" }
 secret-seal = { package = "uses-ink-secret-seal", path = "crates/port/secret/seal" }
 mail = { package = "uses-ink-mail", path = "crates/port/mail" }
+mail-cf = { package = "uses-ink-mail-cf", path = "crates/port/mail/cf" }
 mail-conformance = { package = "uses-ink-mail-conformance", path = "crates/port/mail/conformance" }
 mail-smtp = { package = "uses-ink-mail-smtp", path = "crates/port/mail/smtp" }
 queue = { package = "uses-ink-queue", path = "crates/port/queue" }

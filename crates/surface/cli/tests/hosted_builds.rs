@@ -63,6 +63,9 @@ impl Dev {
             format!("OPERATOR_KEYS:{operators}"),
             "AUTH_SKEW:5".to_owned(),
             "LOOKUP_TTL:0".to_owned(),
+            // the Worker will not start without a relay; this test never signs anyone in
+            "MAIL_URL:http://127.0.0.1:9/send".to_owned(),
+            "MAIL_FROM:ink@localhost".to_owned(),
             // a key for this run only: nothing sealed under it is worth keeping
             "SEALING_KEY:6a09e667f3bcc908b2fb1366ea957d3e3adec17512775099da2f59b4e9e8b3a5".to_owned(),
         ];

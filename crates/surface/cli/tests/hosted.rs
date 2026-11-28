@@ -15,214 +15,17 @@
     reason = "tests stop at the first surprise"
 )]
 
+mod hostrig;
 mod keyed;
 
-use std::fmt::Write as _;
-use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::os::unix::process::CommandExt as _;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::io::Write;
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
 
-use edge_api::tar::Writer;
+use hostrig::{Browser, Dev, Mailbox, Ran, Told, Wire, tarred};
 use serde_json::{Value, json};
 use sig::{Seed, Signer};
-
-/// What the test is told by `cargo xtask worker app`.
-struct Told {
-    app: PathBuf,
-    state: PathBuf,
-    port: u16,
-}
-
-impl Told {
-    fn read() -> Self {
-        let var = |name: &str| {
-            std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: run `cargo xtask worker app`"))
-        };
-        Self {
-            app: var("HOSTED_APP").into(),
-            state: var("HOSTED_STATE").into(),
-            port: var("HOSTED_PORT").parse().unwrap(),
-        }
-    }
-}
-
-/// `wrangler dev --local` with the Worker, stopped with its whole process group when dropped.
-struct Dev {
-    child: Child,
-    log: PathBuf,
-}
-
-impl Dev {
-    /// Starts the Worker with `operators` as the operator's keys, and waits until it listens.
-    fn start(told: &Told, operators: &str, log: &Path) -> Self {
-        let port = told.port;
-        let file = std::fs::File::create(log).unwrap();
-        let vars = [
-            format!("ORIGIN:http://localhost:{port}"),
-            format!("API_HOST:api.localhost:{port}"),
-            format!("OPERATOR_KEYS:{operators}"),
-            "AUTH_SKEW:5".to_owned(),
-            "LOOKUP_TTL:0".to_owned(),
-            // a key for this run only: nothing sealed under it is worth keeping
-            "SEALING_KEY:6a09e667f3bcc908b2fb1366ea957d3e3adec17512775099da2f59b4e9e8b3a5".to_owned(),
-        ];
-        let mut command = Command::new("wrangler");
-        command
-            .current_dir(&told.app)
-            .args(["dev", "--local", "--enable-containers=false", "--ip", "127.0.0.1", "--port"])
-            .arg(port.to_string())
-            .arg("--inspector-port")
-            .arg((u32::from(port) + 1000).to_string())
-            .arg("--persist-to")
-            .arg(&told.state)
-            .env("CI", "1")
-            .env("WRANGLER_SEND_METRICS", "false")
-            .stdin(Stdio::null())
-            .stdout(file.try_clone().unwrap())
-            .stderr(file)
-            .process_group(0);
-        for var in &vars {
-            command.arg("--var").arg(var);
-        }
-        let child = command.spawn().unwrap();
-        let dev = Self { child, log: log.to_path_buf() };
-        let started = Instant::now();
-        while !dev.said().contains("Ready on") {
-            assert!(started.elapsed() < Duration::from_secs(180), "wrangler did not start:\n{}", dev.said());
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        dev
-    }
-
-    fn said(&self) -> String {
-        std::fs::read_to_string(&self.log).unwrap_or_default()
-    }
-}
-
-impl Drop for Dev {
-    fn drop(&mut self) {
-        let group = format!("-{}", self.child.id());
-        drop(Command::new("kill").args(["-TERM", "--", &group]).status());
-        for _ in 0..50 {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        drop(Command::new("kill").args(["-KILL", "--", &group]).status());
-        drop(self.child.wait());
-    }
-}
-
-/// What a raw HTTP call got back.
-struct Got {
-    status: u16,
-    head: String,
-    body: Vec<u8>,
-    millis: u128,
-}
-
-impl Got {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body)
-            .unwrap_or_else(|error| panic!("{error}: {}", String::from_utf8_lossy(&self.body)))
-    }
-
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
-
-    fn header(&self, name: &str) -> Option<&str> {
-        self.head
-            .lines()
-            .filter_map(|line| line.split_once(':'))
-            .find(|(found, _)| found.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.trim())
-    }
-}
-
-/// A raw HTTP/1.1 client: the Worker is reached by address and named by `Host`.
-struct Wire {
-    port: u16,
-}
-
-impl Wire {
-    /// One call, answered in full.
-    fn send(&self, host: &str, (method, target): (&str, &str), (extra, body): (&[(&str, &str)], &[u8])) -> Got {
-        let started = Instant::now();
-        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-        let mut head = format!(
-            "{method} {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: {}\r\n",
-            body.len()
-        );
-        for (name, value) in extra {
-            write!(head, "{name}: {value}\r\n").unwrap();
-        }
-        head.push_str("\r\n");
-        stream.write_all(head.as_bytes()).unwrap();
-        stream.write_all(body).unwrap();
-        let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).unwrap();
-        let split =
-            bytes.windows(4).position(|window| window == b"\r\n\r\n").unwrap_or_else(|| panic!("no head in {bytes:?}"));
-        let head = String::from_utf8_lossy(&bytes[..split]).into_owned();
-        let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
-        let mut body = bytes[split + 4..].to_vec();
-        if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
-            body = Self::unchunk(&body);
-        }
-        Got { status, head, body, millis: started.elapsed().as_millis() }
-    }
-
-    /// The body of a chunked answer.
-    fn unchunk(mut rest: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        loop {
-            let line_end = rest.windows(2).position(|window| window == b"\r\n").unwrap();
-            let size = usize::from_str_radix(
-                std::str::from_utf8(&rest[..line_end]).unwrap().split(';').next().unwrap().trim(),
-                16,
-            )
-            .unwrap();
-            rest = &rest[line_end + 2..];
-            if size == 0 {
-                return out;
-            }
-            out.extend_from_slice(&rest[..size]);
-            rest = &rest[size + 2..];
-        }
-    }
-}
-
-/// What a run of `ink` said.
-struct Ran {
-    code: i32,
-    out: String,
-    err: String,
-}
-
-/// The tar of every file below `dir`, named by its path from `dir`.
-fn tarred(dir: &Path) -> Vec<u8> {
-    fn walk(dir: &Path, below: &Path, writer: &mut Writer) {
-        let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path()).collect();
-        entries.sort();
-        for path in entries {
-            if path.is_dir() {
-                walk(&path, below, writer);
-            } else {
-                let name = path.strip_prefix(below).unwrap().to_string_lossy().replace('\\', "/");
-                writer.file(&name, &std::fs::read(&path).unwrap()).unwrap();
-            }
-        }
-    }
-    let mut writer = Writer::new(64 << 20);
-    walk(dir, dir, &mut writer);
-    writer.finish()
-}
 
 #[test]
 #[ignore = "needs wrangler and workerd: run it with `cargo xtask worker app`"]
@@ -273,7 +76,8 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert_eq!(login.code, 0, "{}{}", login.out, login.err);
     let hand = keyed::Keyed::operator(&data, &audience);
     let operators = std::fs::read_to_string(data.join("operator-keys")).unwrap();
-    let dev = Dev::start(&told, operators.trim(), &root.join("worker.log"));
+    let mailbox = Mailbox::start(told.port + 2000);
+    let dev = Dev::start(&told, operators.trim(), (&root.join("worker.log"), &mailbox));
     let wire = Wire { port };
     let sign = |method: &str, target: &str, body: &[u8]| hand.sign(method, target, body);
     // the same wait for the hand-signed key, with a fresh signature each time
@@ -373,6 +177,86 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     let back = signed(("POST", &reinstate), b"");
     assert_eq!(back.status, 200, "{}", back.text());
     assert_eq!(wire.send(&host, ("GET", "/"), (&[], b"")).status, 200);
+
+    // a person signs in by the mailed link, over the same D1 as everything else
+    let mut browser = Browser::new(&wire, &audience);
+    assert_eq!(browser.send(("GET", "/v1/session"), "").status, 401, "no session before the link");
+    let person = r#"{"address":"person@example.test"}"#;
+    let asked_at = std::time::Instant::now();
+    let asked = browser.send(("POST", "/v1/login"), person);
+    assert_eq!(asked.status, 202, "{}\n{}", asked.text(), dev.said());
+    assert_eq!(asked.json(), json!({ "requested": true }));
+    let mail = mailbox.until(1);
+    said.push(format!(
+        "e2e link asked in {} ms, the relay had the message {} ms after the ask",
+        asked.millis,
+        asked_at.elapsed().as_millis()
+    ));
+    assert_eq!(mail[0]["to"], "person@example.test");
+    assert_eq!(mail[0]["from"], "ink@localhost");
+    assert!(mail[0]["subject"].as_str().is_some_and(|subject| !subject.is_empty()), "{}", mail[0]);
+    assert!(mail[0]["text"].as_str().unwrap().contains("15 minutes"), "{}", mail[0]);
+    let token = Mailbox::token(&mail[0]);
+    let link = format!("/v1/login/{token}");
+    // looking at a link does not spend it, and signs nobody in
+    let looked = browser.send(("GET", &link), "");
+    assert_eq!((looked.status, looked.json()["purpose"].clone()), (200, json!("login")), "{}", looked.text());
+    assert!(Browser::sets(&looked).is_empty(), "a GET signed somebody in");
+    let entered = browser.send(("POST", &link), "");
+    assert_eq!(entered.status, 200, "{}\n{}", entered.text(), dev.said());
+    assert_eq!(entered.json()["created_account"], json!(true), "{}", entered.text());
+    let cookie = Browser::sets(&entered).remove(0);
+    assert!(cookie.starts_with("ink-session="), "{cookie}");
+    for attribute in ["HttpOnly", "SameSite=Lax", "Path=/"] {
+        assert!(cookie.contains(attribute), "{attribute} in {cookie}");
+    }
+    assert!(!cookie.contains("Secure"), "a local http origin cannot hold a Secure cookie: {cookie}");
+    assert!(!entered.text().contains(cookie.split(';').next().unwrap().split_once('=').unwrap().1), "secret in body");
+    said.push(format!("e2e link redeemed in {} ms", entered.millis));
+    let shown = browser.send(("GET", "/v1/session"), "");
+    assert_eq!(shown.status, 200, "{}", shown.text());
+    assert!(shown.json()["expires"].as_str() < shown.json()["limit"].as_str(), "a sliding session: {}", shown.text());
+    assert_eq!(browser.send(("POST", &link), "").status, 404, "a link is spent once");
+    assert_eq!(browser.send(("GET", &link), "").status, 404);
+    // the origin check: a state change comes from the dashboard's origin or from nowhere
+    let nowhere = browser.send_with(("POST", "/v1/login"), &[], person);
+    assert_eq!((nowhere.status, nowhere.json()["problem"].clone()), (403, json!("auth.origin.refused")));
+    let foreign = browser.send_with(("POST", "/v1/login"), &[("Origin", "http://elsewhere.localhost")], person);
+    assert_eq!(foreign.status, 403, "{}", foreign.text());
+    assert_eq!(mailbox.taken().len(), 1, "a refused ask sent mail");
+    // a second sign-in, and the first session is revoked by the second
+    let mut other = Browser::new(&wire, &audience);
+    assert_eq!(other.send(("POST", "/v1/login"), person).status, 202);
+    let second = Mailbox::token(&mailbox.until(2)[1]);
+    let second = other.send(("POST", &format!("/v1/login/{second}")), "");
+    assert_eq!(second.status, 200, "{}", second.text());
+    assert_eq!(second.json()["created_account"], json!(false), "the address has its account now");
+    let listed = other.send(("GET", "/v1/sessions"), "");
+    let rows = listed.json();
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{}", listed.text());
+    assert_eq!(rows.iter().filter(|row| row["current"] == json!(true)).count(), 1);
+    let first = rows.iter().find(|row| row["current"] == json!(false)).unwrap()["id"].as_str().unwrap().to_owned();
+    assert!(!listed.text().contains("ink-session"), "a secret in the list");
+    let revoked = other.send(("DELETE", &format!("/v1/sessions/{first}")), "");
+    assert_eq!(revoked.status, 200, "{}", revoked.text());
+    assert_eq!(browser.send(("GET", "/v1/session"), "").status, 401, "a revoked session still works");
+    assert_eq!(other.send(("GET", "/v1/session"), "").status, 200);
+    // limits: the address may ask four times an hour, and the fifth is told when to come back
+    for _ in 0..2 {
+        assert_eq!(other.send(("POST", "/v1/login"), person).status, 202);
+    }
+    let limited = other.send(("POST", "/v1/login"), person);
+    assert_eq!(limited.status, 429, "{}", limited.text());
+    assert!(limited.header("retry-after").is_some_and(|seconds| seconds.parse::<u64>().is_ok()), "{}", limited.head);
+    assert_eq!(limited.json()["problem"], "auth.rate.limited");
+    // ending a session clears its cookie
+    let ended = other.send(("DELETE", "/v1/session"), "");
+    assert_eq!(ended.status, 200, "{}", ended.text());
+    assert!(Browser::sets(&ended).iter().any(|line| line.contains("Max-Age=0")), "{}", ended.head);
+    assert_eq!(other.send(("GET", "/v1/session"), "").status, 401);
+    assert_eq!(mailbox.until(4).len(), 4, "every accepted ask sent one message");
+    said.push("e2e sign-in: 4 messages, sessions listed, revoked and ended, the fifth ask refused with 429".to_owned());
 
     for line in &said {
         writeln!(std::io::stdout(), "{line}").unwrap();

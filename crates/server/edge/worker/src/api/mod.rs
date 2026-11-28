@@ -6,12 +6,15 @@
 
 #[cfg(target_arch = "wasm32")]
 mod call;
+mod entry;
 mod hosting;
 mod pending;
 mod pinned;
+mod reading;
 
 #[cfg(target_arch = "wasm32")]
 pub use call::Calls;
+pub use entry::{Entering, Exposed, Mailing, UnknownExpiry};
 pub use hosting::{Hosting, Unready, Vars, Wired};
 pub use pending::{Gate, Pending};
 pub use pinned::Pinned;

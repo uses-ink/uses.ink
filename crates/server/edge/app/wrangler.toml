@@ -24,10 +24,18 @@ command = "worker-build --release"
 # (decision 0281), `WATCH_SITES` (sites one Cron tick polls) and `BUILD_BATCH` (deliveries one
 # wake-up hands out) (decision 0283). The secrets are `SEALING_KEY` and, for a git source of a
 # private forge, `FORGE_TOKEN` (decision 0282): `wrangler secret put`, never this file.
+#
+# Sign-in (decision 0270): `MAIL_URL` and `MAIL_FROM` are required and say where the message with
+# the link goes (a relay that takes one JSON message a call) and who it is from; `MAIL_TOKEN` is the
+# relay's bearer credential, a secret (`wrangler secret put MAIL_TOKEN`). Optional, with defaults:
+# `LOGIN_BASE`, `LOGIN_TTL`, `SESSION_EXPIRY`, `SESSION_IDLE`, `SESSION_LIMIT`, `SIGNUP`,
+# `RATE_ADDRESS`, `RATE_SOURCE`, `RATE_TRACKED`, `OUTBOX`, `LOGIN_GET`, `ALLOW_ORIGIN`, `STEP_UP`.
 [vars]
 ORIGIN = "https://uses.ink"
 API_HOST = "api.uses.ink"
 OPERATOR_KEYS = ""
+MAIL_URL = ""
+MAIL_FROM = ""
 
 # the rows of the control plane; the id is the one `wrangler d1 create uses-ink` prints
 [[d1_databases]]

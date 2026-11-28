@@ -26,7 +26,7 @@ pub async fn fetch(request: Request, env: Env, ctx: Context) -> Result<Response>
     match Product::of(&env) {
         Ok(product) => match builds::Live::of(&request) {
             Some(live) => live.respond(&product, &env, request).await,
-            None => product.respond(request).await,
+            None => product.respond(request, &ctx).await,
         },
         Err(error) => error.respond(),
     }

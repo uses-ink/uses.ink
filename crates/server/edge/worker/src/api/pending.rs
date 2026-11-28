@@ -1,7 +1,6 @@
 //! The routes the hosted Worker does not answer yet, answered as what they are: a `501` with the
 //! catalog's code and its fix, not a `404` that says nothing is there.
 
-use edge_api::door::Enter;
 use edge_api::view::Problem;
 use edge_api::{Answers, HOOKS, Media, Method, Reply, Request, Status, Step};
 
@@ -9,10 +8,8 @@ use edge_api::{Answers, HOOKS, Media, Method, Reply, Request, Status, Step};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Pending {
-    /// A page of the dashboard.
+    /// A page of the dashboard, which includes the page a sign-in link opens.
     Dashboard,
-    /// The sign-in by mailed link, and its sessions.
-    SignIn,
     /// Passkeys and recovery codes.
     Passkeys,
     /// A build, which needs the builder.
@@ -29,9 +26,7 @@ impl Pending {
     /// What `request` asks for that the Worker does not have, if it does.
     pub fn of(request: &Request) -> Option<Self> {
         let path = request.path.as_str();
-        if Enter::owns(path) || path == "/login" || path.starts_with("/login/") {
-            Some(Self::SignIn)
-        } else if Step::owns(path) {
+        if Step::owns(path) {
             Some(Self::Passkeys)
         } else if request.method == Method::Post && Self::builds(path) {
             Some(Self::Build)
@@ -55,7 +50,6 @@ impl Pending {
     pub const fn what(self) -> &'static str {
         match self {
             Self::Dashboard => "the dashboard",
-            Self::SignIn => "sign-in by link and its sessions",
             Self::Passkeys => "passkeys and recovery codes",
             Self::Build => "a build of a site from its source",
         }

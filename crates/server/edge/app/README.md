@@ -10,8 +10,11 @@ other host, over D1, R2, Queues, a secret binding and the nonce Durable Object (
 - Any other host: the serve path of the edge, the same as `ink serve`.
 - A Cron tick polls the watched git sources and a queue wake-up hands due builds to the build object
   of their handle, which runs the builder in a container (decisions 0280 to 0283).
+- Sign-in on `API_HOST` (decision 0270): the mailed link, the session cookie and its list, and the
+  approval of a device key by a signed-in person. The message is posted to `MAIL_URL` after the
+  answer is sent.
 - What it does not have yet answers `501` with the code `worker.route.pending` and its fix: the
-  dashboard, sign-in by link and passkeys.
+  dashboard, passkeys and builds.
 
 ## What a deploy needs
 
@@ -25,7 +28,9 @@ what each step needs; in short, for the owner, in order:
    `wrangler d1 migrations apply DB --remote` in this folder applies them.
 5. `wrangler secret put SEALING_KEY`: 64 hexadecimal digits, from a source of randomness
    (`openssl rand -hex 32`). A lost key makes the sealed credentials unreadable; keep a copy.
-6. `ORIGIN`, `API_HOST` and `OPERATOR_KEYS` in `wrangler.toml` (`[vars]`). The operator's line is
+6. `ORIGIN`, `API_HOST`, `OPERATOR_KEYS`, `MAIL_URL` and `MAIL_FROM` in `wrangler.toml` (`[vars]`), and
+   `MAIL_TOKEN` as a secret when the relay asks for one. The Worker does not start without
+   `ORIGIN`, `API_HOST`, `MAIL_URL` and `MAIL_FROM`, and says which is missing. The operator's line is
    made by `ink login --data <folder>`, which prints nothing secret: its public half is the line
    `<folder>/operator-keys` gets.
 7. `wrangler deploy` here, which builds with `worker-build --release`.
