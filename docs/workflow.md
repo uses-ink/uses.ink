@@ -199,6 +199,10 @@ anywhere.
 A call that has several jobs (`farm check`) exits with the worst of them: 3 over 2 over 4 over
 124 over 1 over 75 over 0.
 
+## When a run fails
+
+What failed over a day of runs, by cause, and what is left: [the farm's failures](farm-failures.md).
+
 ## Looking at the built pages
 
 `cargo xtask shoot` draws the pages `ink` builds in a real headless Chromium and brings the pictures back
