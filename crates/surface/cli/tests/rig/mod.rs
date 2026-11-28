@@ -163,7 +163,10 @@ impl Server {
             .args(["serve", self.root.join("served").to_str().unwrap()])
             .args(["--addr", &format!("127.0.0.1:{}", self.port)])
             .args(["--data", self.data.to_str().unwrap()])
-            .args(["--audience", &self.audience, "--auth-skew", "10"])
+            // the quiet after a start is as long as the skew, and every test that signs a call waits it
+            // out (a start with 10 cost every one of them ten seconds): this host signs and verifies
+            // on one clock, so three seconds is a margin and not a limit
+            .args(["--audience", &self.audience, "--auth-skew", "3"])
             // the dashboard's origin is what passkeys are made for: this server's own port
             .args(
                 self.explicit
