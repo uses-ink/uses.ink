@@ -43,7 +43,7 @@ Literata page, a palette it called "restrained and meant to be replaced", and no
   0034 in the browser; reader pages have no JavaScript (0020) and the owner asked for a static landing
   (0171), and the reader mock itself says "every mark is a pre-drawn SVG". So `cargo xtask brand`
   draws the marks once from `brand/figure.toml` (0025, 0033) into
-  `crates/runtime/plugin/theme/quiet/assets/marks/`: `rule`, `underline-ink`, `underline-pen`, `highlight`,
+  `crates/runtime/plugin/theme/doodle/assets/marks/`: `rule`, `underline-ink`, `underline-pen`, `highlight`,
   `mint`, `tape`, `bullet`, `circle`, `frame`, `arrow-down`, `note-arrow` and `tick`. The theme serves them as
   its own files (`/marks/<name>.svg`) and the stylesheet lays them out as backgrounds and `border-image`s.
   `border-image` keeps the frame's stroke at one width round any box; a stretched background would not.
@@ -51,7 +51,7 @@ Literata page, a palette it called "restrained and meant to be replaced", and no
   There is nothing to degrade: the page that ships is the CSS and the static SVG, and it is the drawn page.
   The browser pen stays for the dashboard.
 - **Fonts.** The media types a site serves have `woff2` and no TTF, so the faces are woff2 under
-  `crates/runtime/plugin/theme/quiet/assets/fonts/`, served at lowercase routes (`/fonts/gaegu-bold.woff2`; a
+  `crates/runtime/plugin/theme/doodle/assets/fonts/`, served at lowercase routes (`/fonts/gaegu-bold.woff2`; a
   route is lowercase). The Gaegu TTFs are 3 MB each; `python3 -m fontTools.subset <ttf> --unicodes=<Latin,
   Latin-1, Latin Extended-A, general punctuation, arrows> --flavor=woff2 --layout-features='*'` makes them
   17 and 23 KB. The two Literata variable fonts were first pinned with `python3 -m fontTools.varLib.instancer
