@@ -338,6 +338,16 @@ Hosting
       --git-redirects <GIT_REDIRECTS>  Which redirects of an https git remote
                                        are followed; one that leaves https never
                                        is. [default: first]
+      --git-host <HOST>                A host an https git remote may redirect
+                                       to, besides the host its url names;
+                                       repeat for more. A redirect to any other
+                                       host is refused
+      --git-private                    Let an https git remote be on this
+                                       machine's own network: a loopback,
+                                       private or link-local address. Off, a url
+                                       that resolves to one is refused, so no
+                                       site can steer the server at its own
+                                       network
       --git-ca <GIT_CAS>               A PEM file of certificate authorities to
                                        trust beside the bundled web roots, for a
                                        forge with a private authority; repeat

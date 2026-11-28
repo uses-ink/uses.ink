@@ -8,7 +8,7 @@ use std::time::Duration;
 use authority_dns::{Chosen, Nameserver, Servers};
 use clap::{Args, ValueEnum};
 use control::{Limits, Policy};
-use https::{Follow, Https, Misconfigured};
+use https::{Follow, Https, Misconfigured, Reach};
 use model::Bytes;
 use model::git::{Network, Scheme};
 
@@ -146,6 +146,15 @@ pub struct Hosting {
     /// [default: first]
     #[arg(long, value_enum, help_heading = Heading::HOSTING)]
     pub git_redirects: Option<Redirects>,
+    /// A host an https git remote may redirect to, besides the host its url names; repeat for
+    /// more. A redirect to any other host is refused.
+    #[arg(long = "git-host", value_name = "HOST", help_heading = Heading::HOSTING)]
+    pub git_hosts: Vec<String>,
+    /// Let an https git remote be on this machine's own network: a loopback, private or
+    /// link-local address. Off, a url that resolves to one is refused, so no site can steer the
+    /// server at its own network.
+    #[arg(long, help_heading = Heading::HOSTING)]
+    pub git_private: bool,
     /// A PEM file of certificate authorities to trust beside the bundled web roots, for a forge
     /// with a private authority; repeat for more. Certificates are always verified.
     #[arg(long = "git-ca", help_heading = Heading::HOSTING)]
@@ -349,6 +358,7 @@ impl Hosting {
             connect: self.git_connect.map_or(defaults.connect, Duration::from_secs),
             total: self.git_request.map_or(Duration::from_mins(2), Duration::from_secs),
             follow: self.git_redirects.map_or(defaults.follow, Follow::from),
+            reach: Reach { hosts: self.git_hosts.clone(), private: self.git_private },
             ..defaults
         };
         for path in &self.git_cas {

@@ -7082,6 +7082,7 @@ dependencies = [
  "reqwest",
  "rustls",
  "tokio",
+ "url",
  "webpki-roots",
 ]
 

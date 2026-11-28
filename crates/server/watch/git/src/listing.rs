@@ -89,7 +89,11 @@ impl Listing {
     /// The references the remote advertises. Blocking.
     fn refs(self) -> Result<Vec<gix::protocol::handshake::Ref>, Unlisted> {
         let repo = self.repository()?;
-        let url = gix::url::parse(gix::bstr::BStr::new(&self.url)).map_err(Unlisted::remote)?;
+        let settled = match &self.https {
+            Some(https) => https.settle(&self.url).map_err(Unlisted::Barred)?,
+            None => self.url.clone(),
+        };
+        let url = gix::url::parse(gix::bstr::BStr::new(&settled)).map_err(Unlisted::remote)?;
         let remote = repo.remote_at(url).map_err(Unlisted::remote)?;
         let remote = remote.with_refspecs(Self::SPECS, Direction::Fetch).map_err(Unlisted::remote)?;
         let mut connection = remote.connect(Direction::Fetch).map_err(Unlisted::remote)?;

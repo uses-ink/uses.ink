@@ -13,11 +13,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use https::Https;
+use https::{Barred, Https, Reach};
 use model::git::{Locator, Network};
 use server::{Authority, Mode, Plain, Server};
 use watch::Heads;
 use watch_git::{Remotes, Unlisted};
+
+/// The settings of a test: the server is on the loopback, which a server's own network setting
+/// refuses by default (decision 0250).
+fn lan() -> Https {
+    Https { reach: Reach { private: true, ..Reach::default() }, ..Https::default() }
+}
 
 /// A repository of one commit on `main`, made by `git`.
 struct Origin {
@@ -81,7 +87,7 @@ fn a_head_is_read_over_https_from_a_root_the_client_trusts() {
     let origin = Origin::new("trusted");
     let authority = Authority::new();
     let server = Server::start(&authority, &origin.root, Mode::Serve);
-    let remotes = origin.remotes(Https::default().trusting(authority.root()));
+    let remotes = origin.remotes(lan().trusting(authority.root()));
     let read = head(&remotes, &server.url()).unwrap();
     assert_eq!(read, origin.commit().parse().unwrap());
     assert!(server.requests() >= 1);
@@ -92,14 +98,14 @@ fn a_certificate_no_root_vouches_for_is_a_typed_failure_and_nothing_falls_back()
     let origin = Origin::new("untrusted");
     let server = Server::start(&Authority::new(), &origin.root, Mode::Serve);
     let stranger = Authority::new();
-    let remotes = origin.remotes(Https::default().trusting(stranger.root()));
+    let remotes = origin.remotes(lan().trusting(stranger.root()));
     let refused = head(&remotes, &server.url()).unwrap_err();
     assert!(matches!(refused, Unlisted::Remote { .. }), "{refused:?}");
     let text = chain(&refused);
     assert!(text.contains("UnknownIssuer") || text.to_lowercase().contains("certificate"), "{text}");
     assert_eq!(server.requests(), 0, "no request was sent over a connection that failed verification");
 
-    let none = head(&origin.remotes(Https::default()), &server.url()).unwrap_err();
+    let none = head(&origin.remotes(lan()), &server.url()).unwrap_err();
     assert!(matches!(none, Unlisted::Remote { .. }), "the bundled roots alone do not trust it: {none:?}");
 }
 
@@ -110,11 +116,57 @@ fn a_redirect_to_plain_http_is_not_followed() {
     let plain = Plain::start();
     let to = format!("{}/info/refs?service=git-upload-pack", plain.url());
     let server = Server::start(&authority, &origin.root, Mode::Redirect(to));
-    let remotes = origin.remotes(Https::default().trusting(authority.root()));
+    let remotes = origin.remotes(lan().trusting(authority.root()));
     let refused = head(&remotes, &server.url()).unwrap_err();
-    assert!(matches!(refused, Unlisted::Remote { .. }), "{refused:?}");
+    assert!(matches!(refused, Unlisted::Barred(Barred::Scheme { .. })), "{refused:?}");
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(plain.accepted(), 0, "the plain listener was never connected to: {}", chain(&refused));
+}
+
+#[test]
+fn a_redirect_to_the_same_host_is_followed() {
+    let origin = Origin::new("same-host");
+    let authority = Authority::new();
+    let moved = Server::start(&authority, &origin.root, Mode::Serve);
+    let to = format!("{}/info/refs?service=git-upload-pack", moved.url());
+    let server = Server::start(&authority, &origin.root, Mode::Redirect(to));
+    let remotes = origin.remotes(lan().trusting(authority.root()));
+    assert_eq!(head(&remotes, &server.url()).unwrap(), origin.commit().parse().unwrap());
+    assert!(moved.requests() >= 1, "the connection went where the redirect led");
+}
+
+#[test]
+fn a_redirect_to_another_host_is_refused_with_the_flag_that_allows_it() {
+    let origin = Origin::new("other-host");
+    let authority = Authority::new();
+    let moved = Server::start(&authority, &origin.root, Mode::Serve);
+    let to = format!("{}/info/refs?service=git-upload-pack", moved.url().replace("127.0.0.1", "127.0.0.2"));
+    let server = Server::start(&authority, &origin.root, Mode::Redirect(to));
+    let remotes = origin.remotes(lan().trusting(authority.root()));
+    let refused = head(&remotes, &server.url()).unwrap_err();
+    let Unlisted::Barred(barred @ Barred::Host { .. }) = &refused else { panic!("{refused:?}") };
+    assert!(barred.fix().unwrap().contains("--git-host 127.0.0.2"), "{barred:?}");
+    assert_eq!(moved.requests(), 0);
+
+    let mut allowed = lan().trusting(authority.root());
+    allowed.reach.hosts.push("127.0.0.2".to_owned());
+    let reached = head(&origin.remotes(allowed), &server.url()).unwrap_err();
+    assert!(matches!(reached, Unlisted::Remote { .. }), "the allowed host was tried, not refused: {reached:?}");
+}
+
+#[test]
+fn an_address_on_the_servers_own_network_is_refused_unless_the_operator_allows_it() {
+    let origin = Origin::new("private");
+    let authority = Authority::new();
+    let server = Server::start(&authority, &origin.root, Mode::Serve);
+    let strict = origin.remotes(Https::default().trusting(authority.root()));
+    let refused = head(&strict, &server.url()).unwrap_err();
+    let Unlisted::Barred(barred @ Barred::Address { .. }) = &refused else { panic!("{refused:?}") };
+    assert!(barred.fix().unwrap().contains("--git-private"), "{barred:?}");
+    assert_eq!(server.requests(), 0, "nothing was sent to it");
+
+    let named = head(&strict, "https://localhost:9/site.git").unwrap_err();
+    assert!(matches!(named, Unlisted::Barred(Barred::Address { .. })), "a name that resolves to loopback: {named:?}");
 }
 
 #[test]
@@ -122,7 +174,7 @@ fn a_server_that_never_answers_is_cut_at_the_total_timeout() {
     let origin = Origin::new("stall");
     let authority = Authority::new();
     let server = Server::start(&authority, &origin.root, Mode::Stall);
-    let https = Https { total: Duration::from_millis(500), ..Https::default() }.trusting(authority.root());
+    let https = Https { total: Duration::from_millis(500), ..lan() }.trusting(authority.root());
     let started = Instant::now();
     let refused = head(&origin.remotes(https), &server.url()).unwrap_err();
     assert!(matches!(refused, Unlisted::Remote { .. }), "{refused:?}");

@@ -41,7 +41,8 @@ the `source.git.transport` problem for a scheme a later build lacks.
   redirect that is not http to https or the same scheme is never followed (so https to http
   stops), a change of host must keep the request's tail, and a chain ends after 50 hops. Our client
   is also `https_only`. What is a setting is whether any are followed. A hop count smaller than 50
-  would need a patch to `gix-transport`; not done.
+  would need a patch to `gix-transport`; not done. Since 0250 the redirects are followed before the connection
+  and judged by host and address, and `gix` follows none.
 - **Credentials** still come through the `secret` port to gix's credential callback, as before;
   nothing new reads or logs them.
 - **Proxy.** None. `gix`'s reqwest backend ignores `http.proxy`, the client is built with

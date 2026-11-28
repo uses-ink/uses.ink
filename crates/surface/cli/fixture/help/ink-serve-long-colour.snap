@@ -338,6 +338,16 @@ Serve a built deploy the way production does.
   \e[1m\e[36m    --git-redirects\e[0m \e[36m<GIT_REDIRECTS>\e[0m  Which redirects of an https git remote
                                        are followed; one that leaves https never
                                        is. \e[2m[default: first]\e[0m
+  \e[1m\e[36m    --git-host\e[0m \e[36m<HOST>\e[0m                A host an https git remote may redirect
+                                       to, besides the host its url names;
+                                       repeat for more. A redirect to any other
+                                       host is refused
+  \e[1m\e[36m    --git-private\e[0m                    Let an https git remote be on this
+                                       machine's own network: a loopback,
+                                       private or link-local address. Off, a url
+                                       that resolves to one is refused, so no
+                                       site can steer the server at its own
+                                       network
   \e[1m\e[36m    --git-ca\e[0m \e[36m<GIT_CAS>\e[0m               A PEM file of certificate authorities to
                                        trust beside the bundled web roots, for a
                                        forge with a private authority; repeat

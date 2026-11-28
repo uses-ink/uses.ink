@@ -20,6 +20,8 @@ pub enum Unlisted {
     },
     /// The https settings could not be made into a connection configuration.
     Https(https::Misconfigured),
+    /// The url, or a place a redirect leads, is one this server does not connect to.
+    Barred(https::Barred),
     /// The repository kept for connections could not be made or opened.
     Scratch {
         /// Where.
@@ -52,6 +54,7 @@ impl fmt::Display for Unlisted {
         match self {
             Self::Network { scheme, policy } => write!(out, "the network setting `{policy}` does not allow {scheme}"),
             Self::Https(_) => out.write_str("the https connection could not be configured"),
+            Self::Barred(_) => out.write_str("the remote is not one this server connects to"),
             Self::Scratch { path, .. } => write!(out, "the repository {} could not be opened", path.display()),
             Self::Remote { .. } => out.write_str("the remote's references could not be listed"),
             Self::Missing(_) => out.write_str("the remote has no such commit"),
@@ -67,6 +70,7 @@ impl std::error::Error for Unlisted {
             Self::Scratch { source, .. } => Some(source),
             Self::Remote { source } => Some(source),
             Self::Https(source) => Some(source),
+            Self::Barred(source) => Some(source),
             Self::Missing(source) => Some(source),
             Self::Commit(source) => Some(source),
             Self::Task(source) => Some(source),

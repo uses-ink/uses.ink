@@ -39,6 +39,7 @@ impl logging::Kind for &Unlisted {
         match self {
             Unlisted::Network { .. } => "network",
             Unlisted::Https(_) => "https",
+            Unlisted::Barred(_) => "barred",
             Unlisted::Scratch { .. } => "scratch",
             Unlisted::Remote { .. } => "remote",
             Unlisted::Missing(_) => "missing",
@@ -51,7 +52,7 @@ impl logging::Kind for &Unlisted {
 impl Remotes {
     /// Says how a read went. A read is one poll of one site, which the watch reports itself
     /// (`watch.polled`), so a failure here is `debug` detail; only a refusal by the operator's
-    /// network setting is a `warn`.
+    /// network or reach setting is a `warn`.
     fn said(scheme: Scheme, revision: Option<&Revision>, read: &Result<Head, Unlisted>) {
         let (scheme, named) = (logging::Shown(scheme), revision.is_some());
         match read {
@@ -62,7 +63,7 @@ impl Remotes {
                 outcome = "read",
                 head = logging::Shown(head).field(),
             ),
-            Err(error @ Unlisted::Network { .. }) => logging::warn!(
+            Err(error @ (Unlisted::Network { .. } | Unlisted::Barred(_))) => logging::warn!(
                 name: logging::event::GIT_HEAD,
                 scheme = scheme.field(),
                 named,

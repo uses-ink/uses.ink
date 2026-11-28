@@ -138,7 +138,10 @@ impl Fetch {
     }
 
     fn clone(&self, request: &Request, folder: &Path, interrupt: &AtomicBool) -> Result<gix::Repository, gix::Error> {
-        let written = request.locator.to_string();
+        let mut written = request.locator.to_string();
+        if request.locator.scheme() == Scheme::Https {
+            written = self.https.settle(&written).map_err(gix::Error::from_error)?;
+        }
         let url = gix::url::parse(gix::bstr::BStr::new(&written))?;
         let (create, open) = (gix::create::Options::default(), gix::open::Options::isolated());
         let mut prepared = gix::clone::PrepareFetch::new(url, folder, gix::create::Kind::Bare, create, open)?
@@ -164,8 +167,14 @@ impl Fetch {
     fn update(&self, request: &Request, folder: &Path, interrupt: &AtomicBool) -> Result<gix::Repository, gix::Error> {
         let mut repo = gix::open_opts(folder, gix::open::Options::isolated())?;
         let shallow = Self::deepen(request.depth, repo.is_shallow()?);
-        let remote =
-            repo.find_fetch_remote(None)?.with_refspecs(Some("+refs/heads/*:refs/heads/*"), Direction::Fetch)?;
+        let mut remote = repo.find_fetch_remote(None)?;
+        if request.locator.scheme() == Scheme::Https
+            && let Some(kept) = remote.url(Direction::Fetch)
+        {
+            let settled = self.https.settle(&kept.to_bstring().to_string()).map_err(gix::Error::from_error)?;
+            remote = repo.remote_at(gix::url::parse(gix::bstr::BStr::new(&settled))?)?;
+        }
+        let remote = remote.with_refspecs(Some("+refs/heads/*:refs/heads/*"), Direction::Fetch)?;
         let mut connection = remote.connect(Direction::Fetch)?;
         if request.locator.scheme() == Scheme::Https {
             connection.set_transport_options(self.https.options().map_err(gix::Error::from_error)?);
