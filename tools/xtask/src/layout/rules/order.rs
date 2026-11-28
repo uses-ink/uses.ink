@@ -37,8 +37,10 @@ impl Order {
         (
             "uses-ink-edge-app",
             &[
+                "uses-ink-blob",
                 "uses-ink-blob-r2",
                 "uses-ink-build",
+                "uses-ink-build-container",
                 "uses-ink-clock",
                 "uses-ink-control",
                 "uses-ink-db-d1",
@@ -47,10 +49,13 @@ impl Order {
                 "uses-ink-edge-control",
                 "uses-ink-edge-object-build",
                 "uses-ink-edge-worker",
+                "uses-ink-model",
                 "uses-ink-queue",
                 "uses-ink-queue-cf",
                 "uses-ink-queue-rows",
                 "uses-ink-secret-worker",
+                "uses-ink-watch",
+                "uses-ink-watch-worker",
             ],
         ),
         // the Worker's serve path reads the control plane through the edge's lookup and its tests run the
@@ -267,6 +272,24 @@ impl Order {
         ("uses-ink-blob-r2", &["uses-ink-blob", "uses-ink-model", "uses-ink-logging"]),
         ("uses-ink-build", &["uses-ink-blob", "uses-ink-model", "uses-ink-logging"]),
         ("uses-ink-build-conformance", &["uses-ink-blob", "uses-ink-build", "uses-ink-model"]),
+        // the container adapter: the port, the model, the clock that bounds a build and the blob port it checks (decision 0282)
+        (
+            "uses-ink-build-container",
+            &["uses-ink-blob", "uses-ink-blob-dir", "uses-ink-build", "uses-ink-clock", "uses-ink-model"],
+        ),
+        // the image's entry: the container adapter's wire and the process pipeline, over HTTP (decision 0282)
+        (
+            "uses-ink-build-image",
+            &[
+                "uses-ink-blob",
+                "uses-ink-blob-dir",
+                "uses-ink-build",
+                "uses-ink-build-container",
+                "uses-ink-build-process",
+                "uses-ink-clock",
+                "uses-ink-model",
+            ],
+        ),
         (
             "uses-ink-build-process",
             &[
@@ -274,6 +297,8 @@ impl Order {
                 "uses-ink-blob-dir",
                 "uses-ink-build",
                 "uses-ink-build-conformance",
+                "uses-ink-build-container",
+                "uses-ink-clock",
                 "uses-ink-config",
                 "uses-ink-engine",
                 "uses-ink-format-markdown",

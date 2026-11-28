@@ -275,7 +275,7 @@ mod tests {
     use super::*;
 
     /// Every crate the rule list held in code before it became data, sorted.
-    const ENFORCED: [&str; 77] = [
+    const ENFORCED: [&str; 79] = [
         "farm",
         "freehand",
         "freehand-web",
@@ -292,6 +292,8 @@ mod tests {
         "uses-ink-blob-r2",
         "uses-ink-build",
         "uses-ink-build-conformance",
+        "uses-ink-build-container",
+        "uses-ink-build-image",
         "uses-ink-build-process",
         "uses-ink-cli",
         "uses-ink-clock",

@@ -1,0 +1,27 @@
+[package]
+name = "uses-ink-build-container"
+description = "The build port in a container: the Durable Object's side asks a container to run the builder, relays its events, and verifies what it stored through the egress gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+blob.workspace = true
+build.workspace = true
+clock.workspace = true
+futures-util.workspace = true
+model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+blob-dir.workspace = true
+clock.workspace = true
+pollster.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

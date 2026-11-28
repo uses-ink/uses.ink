@@ -49,15 +49,24 @@ pub struct Settings {
     /// How long a delivery is leased from the queue: a whole attempt and a margin, so the queue
     /// does not hand a running build out again.
     pub hold: Duration,
+    /// How many watched sites one Cron tick polls (`WATCH_SITES`).
+    pub sites: usize,
+    /// How many deliveries one wake-up hands to build objects (`BUILD_BATCH`).
+    pub batch: usize,
 }
 
 impl Settings {
     /// What a delivery's lease is longer than the wall time by.
     pub const MARGIN: Duration = Duration::from_secs(60);
+    /// The sites a tick polls unless `WATCH_SITES` says otherwise.
+    pub const SITES: usize = 50;
+    /// The deliveries a wake-up hands out unless `BUILD_BATCH` says otherwise.
+    pub const BATCH: usize = 20;
 
     /// The variables, by name, all optional: `BUILD_LEASE` and `BUILD_WALL` (seconds a build may
     /// be silent, and run), `BUILD_BACKOFF` and `BUILD_BACKOFF_CAP` (seconds between attempts),
-    /// `BUILD_RING` and `BUILD_PAGE` (events kept, and sent in one read of the live log). The
+    /// `BUILD_RING` and `BUILD_PAGE` (events kept, and sent in one read of the live log), `WATCH_SITES`
+    /// and `BUILD_BATCH` (sites one Cron tick polls, deliveries one wake-up hands out). The
     /// number of `attempts` is the control plane's own (`Control::ATTEMPTS`), never a second count.
     pub fn read(vars: &impl Vars, attempts: u32) -> Result<Self, Unset> {
         let mut limits = Limits { attempts, ..Limits::DEFAULT };
@@ -79,11 +88,14 @@ impl Settings {
         };
         count("BUILD_RING", &mut limits.ring)?;
         count("BUILD_PAGE", &mut limits.page)?;
+        let (mut sites, mut batch) = (Self::SITES, Self::BATCH);
+        count("WATCH_SITES", &mut sites)?;
+        count("BUILD_BATCH", &mut batch)?;
         let limits = Limits {
             backoff: Backoff { cap: limits.backoff.cap.max(limits.backoff.base), ..limits.backoff },
             ..limits
         };
         let limits = limits.checked().map_err(Unset::Limits)?;
-        Ok(Self { limits, hold: limits.wall + Self::MARGIN })
+        Ok(Self { limits, hold: limits.wall + Self::MARGIN, sites, batch })
     }
 }

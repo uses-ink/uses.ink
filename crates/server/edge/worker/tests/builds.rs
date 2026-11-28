@@ -25,7 +25,7 @@ impl Build for Saying {
     type Error = std::convert::Infallible;
 
     async fn run(&self, request: &Request, events: &mut impl Events) -> Result<Outcome, build::Error<Self::Error>> {
-        events.event(Event::Started { build: request.build, trigger: request.trigger });
+        events.event(Event::Started { build: request.build, trigger: request.trigger, reference: None });
         events.event(Event::Finished { status: Status::Refused, wall: std::time::Duration::ZERO });
         Ok(Outcome::Refused)
     }
@@ -89,7 +89,7 @@ fn an_object_rebuilt_from_its_row_says_a_reader_was_cut() {
     building.begin(begin(1, 1), Time(0));
     let clock = Manual::new(Timestamp::from_millisecond(0).unwrap(), 0);
     let mut live = building.live(id(1), &clock);
-    live.event(Event::Started { build: id(1), trigger: Trigger::Push });
+    live.event(Event::Started { build: id(1), trigger: Trigger::Push, reference: None });
     let rebuilt = Building::restore(limits, building.row());
     assert_eq!(rebuilt.row(), building.row());
     assert_eq!(rebuilt.read(id(1), Some(0)), Log::Cut { asked: 0, oldest: 1 });
@@ -111,6 +111,13 @@ fn settings_read_their_variables_and_refuse_what_cannot_be() {
     let none = Settings::read(&Map(HashMap::new()), 3).unwrap();
     assert_eq!(none.limits.attempts, 3);
     assert_eq!(none.hold, none.limits.wall + Settings::MARGIN);
+    assert_eq!((none.sites, none.batch), (Settings::SITES, Settings::BATCH));
+    let sized = Settings::read(&Map(HashMap::from([("WATCH_SITES", "5"), ("BUILD_BATCH", "2")])), 3).unwrap();
+    assert_eq!((sized.sites, sized.batch), (5, 2));
+    assert!(matches!(
+        Settings::read(&Map(HashMap::from([("WATCH_SITES", "many")])), 3),
+        Err(Unset::Number { name: "WATCH_SITES", .. })
+    ));
     let set =
         Settings::read(&Map(HashMap::from([("BUILD_LEASE", "10"), ("BUILD_WALL", "20"), ("BUILD_RING", "8")])), 3)
             .unwrap();

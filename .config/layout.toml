@@ -22,6 +22,8 @@ crates = [
     "uses-ink-blob-r2",
     "uses-ink-build",
     "uses-ink-build-conformance",
+    "uses-ink-build-container",
+    "uses-ink-build-image",
     "uses-ink-build-process",
     "uses-ink-cli",
     "uses-ink-clock",
@@ -158,6 +160,18 @@ reason = "the edge crate and its families: the runtimes (`axum`, `folder`), the 
 [[fanout.waive]]
 path = "crates/server/edge/worker/src"
 reason = "one folder per Worker-side concern (`api`, `builds`, `nonce`, `serve`), each beside the files it shares (decisions 0135, 0281)"
+
+[[fanout.waive]]
+path = "crates/server/edge/app/src/builds"
+reason = "the build object and everything it is made of on a Worker, one concern a file: the object, its container, its egress, the log route, the tick, the stack and the failures (decisions 0281 to 0283)"
+
+[[fanout.waive]]
+path = "crates/port/build/container/src"
+reason = "the adapter and what it is made of, one concern a file: the adapter, its port, its error, the gateway, the wire, the lines and the host name (decision 0282)"
+
+[[fanout.waive]]
+path = "crates/runtime/build/process/src"
+reason = "the local builder and each part of it, plus the builder as a container runs it and its fake (decision 0282)"
 
 [[fanout.waive]]
 path = "crates/core/config/src"
@@ -429,7 +443,7 @@ last = "0279"
 reason = "kept for decisions in flight on other branches; the hosted builds took 0280"
 
 [[decisions.gap]]
-first = "0282"
+first = "0284"
 last = "0289"
 reason = "kept for decisions in flight on other branches; the painted look took 0290"
 

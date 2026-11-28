@@ -26,7 +26,11 @@ impl Build for Unbuilt {
 
     #[expect(clippy::unused_async_trait_impl, reason = "the trait is async; this builder finishes at once")]
     async fn run(&self, request: &Request, events: &mut impl Events) -> Result<Outcome, build::Error<NoContainer>> {
-        events.event(Event::Started { build: request.build, trigger: request.trigger });
+        let reference = match &request.source {
+            build::Source::Git { revision, .. } => revision.clone(),
+            _ => None,
+        };
+        events.event(Event::Started { build: request.build, trigger: request.trigger, reference });
         events.event(Event::Finished { status: Status::Failed, wall: Duration::ZERO });
         Err(build::Error::Backend { source: NoContainer })
     }

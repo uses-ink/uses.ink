@@ -6521,8 +6521,45 @@ name = "uses-ink-build-conformance"
 version = "0.0.0"
 dependencies = [
  "pollster",
+ "serde_json",
  "uses-ink-blob",
  "uses-ink-build",
+ "uses-ink-model",
+]
+
+[[package]]
+name = "uses-ink-build-container"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "pollster",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uses-ink-blob",
+ "uses-ink-blob-dir",
+ "uses-ink-build",
+ "uses-ink-clock",
+ "uses-ink-model",
+]
+
+[[package]]
+name = "uses-ink-build-image"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "pollster",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uses-ink-blob",
+ "uses-ink-blob-dir",
+ "uses-ink-build",
+ "uses-ink-build-container",
+ "uses-ink-build-process",
+ "uses-ink-clock",
  "uses-ink-model",
 ]
 
@@ -6530,12 +6567,16 @@ dependencies = [
 name = "uses-ink-build-process"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "pollster",
+ "serde_json",
  "tempfile",
  "uses-ink-blob",
  "uses-ink-blob-dir",
  "uses-ink-build",
  "uses-ink-build-conformance",
+ "uses-ink-build-container",
+ "uses-ink-clock",
  "uses-ink-config",
  "uses-ink-engine",
  "uses-ink-format-markdown",
@@ -6822,10 +6863,14 @@ dependencies = [
 name = "uses-ink-edge-app"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
+ "jiff",
  "serde",
  "serde_json",
+ "uses-ink-blob",
  "uses-ink-blob-r2",
  "uses-ink-build",
+ "uses-ink-build-container",
  "uses-ink-clock",
  "uses-ink-control",
  "uses-ink-db-d1",
@@ -6834,10 +6879,13 @@ dependencies = [
  "uses-ink-edge-control",
  "uses-ink-edge-object-build",
  "uses-ink-edge-worker",
+ "uses-ink-model",
  "uses-ink-queue",
  "uses-ink-queue-cf",
  "uses-ink-queue-rows",
  "uses-ink-secret-worker",
+ "uses-ink-watch",
+ "uses-ink-watch-worker",
  "wasm-bindgen",
  "worker",
 ]

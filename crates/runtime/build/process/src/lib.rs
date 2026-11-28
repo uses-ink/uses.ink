@@ -12,13 +12,17 @@
 //! should call one shared function when the CLI next changes (decision 0045).
 
 mod bundle;
+mod contained;
 mod error;
+mod fake;
 mod local;
 mod pins;
 mod pipeline;
 mod reader;
 mod remote;
 
+pub use contained::{Chain, Lines, Runner};
 pub use error::Error;
+pub use fake::{Answer, Fake, Mode, NotStarted};
 pub use local::Local;
 pub use remote::{Offline, Remote};

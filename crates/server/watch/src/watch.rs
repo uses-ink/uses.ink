@@ -150,6 +150,29 @@ pub trait Report<T> {
     fn report(&self, item: &T);
 }
 
+/// Which of the watched sites one step looks at: `size` of them from the `start`th, in the order
+/// the control plane lists them, wrapping round. A Worker polls from a Cron trigger with a
+/// budget of subrequests, so a step takes a window, and a start that moves on by a window each
+/// tick covers every site in turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    /// The index of the first site, counted from the first listed; it wraps.
+    pub start: usize,
+    /// The most sites one step polls.
+    pub size: usize,
+}
+
+impl Window {
+    /// The sites this window looks at, in the order they were listed from `start` on.
+    pub fn of<T>(&self, mut sites: Vec<T>) -> Vec<T> {
+        if let Some(wrapped) = self.start.checked_rem(sites.len()) {
+            sites.rotate_left(wrapped);
+        }
+        sites.truncate(self.size);
+        sites
+    }
+}
+
 /// What the watch remembers of one site.
 #[derive(Debug)]
 struct Tracked {
@@ -167,6 +190,7 @@ pub struct Watch<'c, P: Ports, H, K, D> {
     draw: D,
     interval: Interval,
     previews: Previews,
+    window: Option<Window>,
     tracked: BTreeMap<Id<SiteKind>, Tracked>,
 }
 
@@ -184,8 +208,15 @@ impl<'c, P: Ports + 'static, H: Heads, K: Clock, D: Draw> Watch<'c, P, H, K, D> 
             draw: clocks.1,
             interval,
             previews: Previews(0),
+            window: None,
             tracked: BTreeMap::new(),
         }
+    }
+
+    /// The same watch, looking at one window of the watched sites in each step.
+    #[must_use]
+    pub fn with_window(self, window: Window) -> Self {
+        Self { window: Some(window), ..self }
     }
 
     /// The same watch, building up to `previews.0` branches of each public git site as previews.
@@ -201,6 +232,7 @@ impl<'c, P: Ports + 'static, H: Heads, K: Clock, D: Draw> Watch<'c, P, H, K, D> 
             Ok(sites) => sites,
             Err(error) => return Round { listing: Some(Box::new(error)), ..Round::default() },
         };
+        let sites = self.windowed(sites);
         self.tracked.retain(|id, _| sites.iter().any(|site| site.id == *id));
         let mut round = Round::default();
         for site in sites {
@@ -232,6 +264,14 @@ impl<'c, P: Ports + 'static, H: Heads, K: Clock, D: Draw> Watch<'c, P, H, K, D> 
             }
         }
         round
+    }
+
+    /// The sites this step looks at: all, or one window of them.
+    fn windowed(&self, sites: Vec<control::Site>) -> Vec<control::Site> {
+        match self.window {
+            Some(window) => window.of(sites),
+            None => sites,
+        }
     }
 
     /// The head of a git site's branch, and whether the site is public (no credential).
@@ -348,6 +388,7 @@ impl<'c, P: Ports + 'static, K: Clock, D: Draw> Watch<'c, P, (), K, D> {
             draw: clocks.1,
             interval: Interval::default(),
             previews,
+            window: None,
             tracked: BTreeMap::new(),
         }
     }

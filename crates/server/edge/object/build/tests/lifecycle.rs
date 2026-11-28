@@ -49,7 +49,7 @@ fn a_failing_build_waits_longer_each_time_then_leaves_a_row() {
 fn the_log_ends_with_finished_and_a_late_reader_sees_where_it_ends() {
     let mut machine = Machine::new(Limits::DEFAULT);
     machine.start(Start { build: id(1), attempt: 1, now: at(0) }).unwrap();
-    machine.emit(id(1), Event::Started { build: id(1), trigger: Trigger::Push }, at(1)).unwrap();
+    machine.emit(id(1), Event::Started { build: id(1), trigger: Trigger::Push, reference: None }, at(1)).unwrap();
     machine.finish(id(1), Outcome::Succeeded, at(2)).unwrap();
     let Page::Events { entries, next, ended } = machine.read(id(1), None) else { panic!("no events") };
     assert!(ended);

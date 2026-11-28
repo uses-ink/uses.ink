@@ -27,7 +27,7 @@ fn id(n: u8) -> BuildId {
 }
 
 fn event(n: u8) -> Event {
-    Event::Started { build: id(n), trigger: Trigger::Manual }
+    Event::Started { build: id(n), trigger: Trigger::Manual, reference: None }
 }
 
 #[derive(Clone, Debug)]

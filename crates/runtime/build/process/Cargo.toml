@@ -12,6 +12,7 @@ publish.workspace = true
 logging.workspace = true
 blob.workspace = true
 build.workspace = true
+build-container.workspace = true
 config.workspace = true
 engine.workspace = true
 format-markdown.workspace = true
@@ -19,12 +20,15 @@ format-obsidian.workspace = true
 host-image.workspace = true
 host-native.workspace = true
 model.workspace = true
+serde_json.workspace = true
 theme-quiet.workspace = true
 
 [dev-dependencies]
 logging = { workspace = true, features = ["capture"] }
 blob-dir.workspace = true
 build-conformance.workspace = true
+clock.workspace = true
+jiff.workspace = true
 pollster.workspace = true
 tempfile.workspace = true
 

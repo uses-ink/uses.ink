@@ -37,6 +37,16 @@ pub(crate) struct Stack {
 }
 
 impl Stack {
+    /// The time now, from the Worker's clock.
+    pub(crate) fn clock_now(&self) -> jiff::Timestamp {
+        clock::Clock::now(&self.clock)
+    }
+
+    /// The time now in unix milliseconds, as the build object counts it.
+    pub(crate) fn millis(&self) -> u64 {
+        u64::try_from(self.clock_now().as_millisecond()).unwrap_or(0)
+    }
+
     fn bound<T>(name: &'static str, found: worker::Result<T>) -> Result<T, Failure> {
         found.map_err(|source| Failure::Product(Unstarted::Binding { name, source }))
     }

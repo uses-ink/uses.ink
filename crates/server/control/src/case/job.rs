@@ -290,6 +290,15 @@ impl<P: Ports> Control<P> {
         }
     }
 
+    /// Holds a delivery back for `delay` without working it: the handle's builder is busy with
+    /// another build, or this one waits out a backoff. The queue keeps the delivery's attempt
+    /// count, and counts the next hand-out, so a build held back for long enough runs out of
+    /// attempts; the builder's own lease bounds how long that is.
+    pub async fn defer(&self, delivery: &Delivery, now: Timestamp, delay: Duration) -> Result<(), Error<P>> {
+        self.ports.queue().release(delivery, now, delay).await?;
+        Ok(())
+    }
+
     /// The next request off the queue, claimed when it names a job that can run.
     async fn take(&self, now: Timestamp, lease: Duration) -> Result<Taken, Error<P>> {
         let Some(delivery) = self.ports.queue().receive(now, lease).await? else { return Ok(Taken::Idle) };

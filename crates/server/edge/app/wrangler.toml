@@ -2,7 +2,15 @@
 # whatever `wrangler login` or CLOUDFLARE_API_TOKEN says, and the sealing key is a Workers secret.
 name = "uses-ink"
 main = "build/index.js"
+# 2025-11-17 or later turns on `ctx.exports`, which the container's egress handler needs
 compatibility_date = "2026-11-01"
+workers_dev = false
+# Routes are not here: `wrangler dev` takes the host of the first route as the host of every
+# request, which breaks the local test. `docs/hosted-deploy.md` step 11 has the lines to add for a
+# deploy (the apex and `API_HOST` as custom domains, and `*.<host of ORIGIN>/*`).
+
+[observability]
+enabled = true
 
 [build]
 command = "worker-build --release"
@@ -11,7 +19,11 @@ command = "worker-build --release"
 # the host that answers the API, `OPERATOR_KEYS` the text of the operator's keys file. The limits
 # `API_BODY`, `UPLOAD_BYTES`, `UPLOAD_FILES`, `UPLOAD_FILE`, `UPLOAD_TREE`, `UPLOAD_PART` and
 # `EXPORT_BYTES`, the skew `AUTH_SKEW` and `LOOKUP_TTL` (seconds a live deploy is remembered, ten by
-# default; a suspension applies within it) are optional and have defaults.
+# default; a suspension applies within it) are optional and have defaults. So are the builds' own:
+# `BUILD_LEASE`, `BUILD_WALL`, `BUILD_BACKOFF`, `BUILD_BACKOFF_CAP`, `BUILD_RING`, `BUILD_PAGE`
+# (decision 0281), `WATCH_SITES` (sites one Cron tick polls) and `BUILD_BATCH` (deliveries one
+# wake-up hands out) (decision 0283). The secrets are `SEALING_KEY` and, for a git source of a
+# private forge, `FORGE_TOKEN` (decision 0282): `wrangler secret put`, never this file.
 [vars]
 ORIGIN = "https://uses.ink"
 API_HOST = "api.uses.ink"
@@ -35,6 +47,18 @@ bucket_name = "uses-ink-blobs"
 binding = "WAKE"
 queue = "uses-ink-wake"
 
+# the consumer of the same queue: it reads the rows and hands each due build to the object of its
+# handle (decision 0283). A message says nothing, so a batch of one is as good as ten.
+[[queues.consumers]]
+queue = "uses-ink-wake"
+max_batch_size = 10
+max_batch_timeout = 2
+max_retries = 5
+
+# the poll of the watched git sources, and the drain that covers a lost wake-up (decision 0283)
+[triggers]
+crons = ["* * * * *"]
+
 # the nonces of signed requests, one object per key
 [[durable_objects.bindings]]
 name = "NONCES"
@@ -52,3 +76,14 @@ new_sqlite_classes = ["NonceObject"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["BuildObject"]
+
+# The builder runs in a container of the build object, one per handle (decisions 0281 and 0282).
+# The image is built from the repository root, and the container has no internet: the Worker's
+# egress handler answers for the names it may reach. `max_instances` bounds the builds that run at
+# once across every handle.
+[[containers]]
+class_name = "BuildObject"
+image = "../../../port/build/container/image/Dockerfile"
+image_build_context = "../../../../.."
+max_instances = 10
+instance_type = "standard-1"

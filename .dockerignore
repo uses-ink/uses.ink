@@ -16,7 +16,7 @@
 !tools
 !wit
 
-# The marks the theme crate includes at build time
+# Files the crates embed from outside themselves
 !brand
 
 # Local state inside an allowed folder

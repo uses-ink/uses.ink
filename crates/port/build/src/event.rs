@@ -46,6 +46,74 @@ pub enum Status {
     Failed,
 }
 
+/// The name an event of a log is tagged with: lower-case words joined by hyphens.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(transparent)]
+pub struct Tag(String);
+
+impl Tag {
+    /// The most characters a tag has.
+    pub const MAX: usize = 32;
+
+    /// The tag as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Text that is no event tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TagError {
+    /// Empty, or longer than [`Tag::MAX`].
+    Length {
+        /// How long it is.
+        found: usize,
+    },
+    /// A character that is not a lower-case letter or a hyphen, at this byte offset.
+    Character {
+        /// The byte offset.
+        at: usize,
+    },
+}
+
+impl std::fmt::Display for TagError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Length { found } => write!(out, "an event tag has 1 to {} characters, not {found}", Tag::MAX),
+            Self::Character { at } => write!(out, "byte {at} of the event tag is not a lower-case letter or a hyphen"),
+        }
+    }
+}
+
+impl std::error::Error for TagError {}
+
+impl std::str::FromStr for Tag {
+    type Err = TagError;
+
+    fn from_str(text: &str) -> Result<Self, TagError> {
+        if text.is_empty() || text.len() > Self::MAX {
+            return Err(TagError::Length { found: text.len() });
+        }
+        match text.bytes().position(|byte| !byte.is_ascii_lowercase() && byte != b'-') {
+            Some(at) => Err(TagError::Character { at }),
+            None => Ok(Self(text.to_owned())),
+        }
+    }
+}
+
+/// An event a builder in another process said, kept as it said it. The model's problems are not
+/// read back from text yet (`Diagnostic` has no `Deserialize`), so the host that relays a
+/// container's log keeps each line whole: what the event was, and its fields. When the model
+/// reads back, a relayed event becomes the variant it names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Relayed {
+    /// What the builder called the event.
+    pub was: Tag,
+    /// Its fields, as the builder wrote them.
+    pub body: serde_json::Map<String, serde_json::Value>,
+}
+
 /// One entry of a build's log. The same entries show in the terminal, the dashboard, storage
 /// (as NDJSON in the blob store) and forge commit statuses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -97,6 +165,8 @@ pub enum Event {
         /// How long until every reader sees it.
         visible_within: Duration,
     },
+    /// An event the builder said in a container, kept whole.
+    Relayed(Relayed),
     /// The build stopped for this reason.
     Refused(Diagnostic),
     /// The build ended.

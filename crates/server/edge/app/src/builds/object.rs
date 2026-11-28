@@ -19,16 +19,19 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use blob_r2::R2;
 use build::BuildId;
+use build_container::{Container, Host, Limits as ContainerLimits, Settings as ContainerSettings};
 use clock::Clock as _;
 use control::Worked;
 use edge_object_build::{Cancelled, Finished, Next, Outcome, Row, State as Doing, Time};
-use edge_worker::{Begin, Building, Log, Streamed, Taken};
+use edge_worker::{Begin, Building, Log, Platform, Streamed, Taken};
 use queue::{Delivery, MessageId};
 use serde::{Deserialize, Serialize};
 use worker::{Env, Request, Response, Result, State, durable_object};
 
 use super::Stack;
+use super::cloud::Cloud;
 use super::unbuilt::Unbuilt;
 
 /// The key of the machine's row in the object's storage.
@@ -42,6 +45,23 @@ const HELD: &str = "held";
 struct Pending {
     begin: Begin,
     worked: bool,
+}
+
+/// What a worked delivery says about the machine's build.
+struct Verdict;
+
+impl Verdict {
+    /// How the build ended, and what a failure said, in the log of the Worker.
+    fn of<E: std::error::Error + 'static>(build: BuildId, worked: std::result::Result<Worked, E>) -> Outcome {
+        match worked {
+            Ok(Worked::Built { .. } | Worked::Previewed { .. }) => Outcome::Succeeded,
+            Ok(_) => Outcome::Refused,
+            Err(error) => {
+                worker::console_error!("build {build}: {error}: {:?}", error.source().map(ToString::to_string));
+                Outcome::Failed
+            }
+        }
+    }
 }
 
 /// The object of one handle.
@@ -68,6 +88,12 @@ impl Asked {
 }
 
 impl BuildObject {
+    /// The name the builder reaches the blob gateway at: the egress handler answers for it.
+    const GATEWAY: &'static str = "blobs.internal";
+    /// How much sooner than the machine's wall time the container is stopped, so the adapter
+    /// ends the build before the reaper would.
+    const MARGIN: std::time::Duration = std::time::Duration::from_secs(30);
+
     fn time(stack: &Stack) -> Time {
         Time(u64::try_from(stack.clock.now().as_millisecond()).unwrap_or(0))
     }
@@ -146,27 +172,37 @@ impl BuildObject {
         Response::from_json(&serde_json::json!({ "cancel": word }))
     }
 
+    /// Works `delivery` with the builder that runs in this object's container.
+    async fn contained(
+        &self,
+        delivery: Delivery,
+        build: BuildId,
+        building: &Rc<Building>,
+        stack: &Stack,
+    ) -> Result<Outcome> {
+        let blobs = R2::new(self.env.bucket("BUCKET")?);
+        let wall = stack.settings.limits.wall.saturating_sub(Self::MARGIN);
+        let limits = ContainerLimits { wall, ..ContainerLimits::DEFAULT };
+        let gateway = Self::GATEWAY.parse::<Host>().map_err(|error| worker::Error::RustError(error.to_string()))?;
+        let settings = ContainerSettings { limits, gateway, forges: Vec::new() };
+        let adapter = Container::new(Cloud(&self.state), Platform, blobs, settings);
+        let builder = Streamed::new(adapter, building, &stack.clock);
+        Ok(Verdict::of(build, stack.control.work_delivery(&builder, delivery, stack.clock.now()).await))
+    }
+
     /// Works the held delivery with the control plane, then settles the machine with what came of it.
     async fn work(&self, held: Begin, building: &Rc<Building>, stack: &Stack) -> Result<()> {
         let delivery =
             Delivery { id: MessageId(held.delivery), attempt: held.attempt, body: held.build.to_string().into_bytes() };
-        let builder = Streamed::new(Unbuilt, building, &stack.clock);
         self.state.storage().put(HELD, Pending { begin: held, worked: true }).await?;
         self.working.set(true);
-        let worked = stack.control.work_delivery(&builder, delivery, stack.clock.now()).await;
-        self.working.set(false);
-        let outcome = match &worked {
-            Ok(Worked::Built { .. } | Worked::Previewed { .. }) => Outcome::Succeeded,
-            Ok(_) => Outcome::Refused,
-            Err(error) => {
-                worker::console_error!(
-                    "build {}: {error}: {:?}",
-                    held.build,
-                    std::error::Error::source(error).map(ToString::to_string)
-                );
-                Outcome::Failed
-            }
+        let outcome = if self.state.container().is_some() {
+            self.contained(delivery, held.build, building, stack).await?
+        } else {
+            let builder = Streamed::new(Unbuilt, building, &stack.clock);
+            Verdict::of(held.build, stack.control.work_delivery(&builder, delivery, stack.clock.now()).await)
         };
+        self.working.set(false);
         // a build that was reaped or cancelled while it ran is not the machine's any more
         if let Ok(Finished::Failed(Next::Retry { after })) = building.done(held.build, outcome, Self::time(stack)) {
             worker::console_log!("build {} retries in {after:?}", held.build);

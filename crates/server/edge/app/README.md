@@ -8,12 +8,15 @@ other host, over D1, R2, Queues, a secret binding and the nonce Durable Object (
 - `API_HOST`: the routes of `edge-api` under `/v1` (enrol, keys, sites, deploys, intake, the
   webhooks of forges), signed with `Ink-Sig-1` as `ink` signs them.
 - Any other host: the serve path of the edge, the same as `ink serve`.
+- A Cron tick polls the watched git sources and a queue wake-up hands due builds to the build object
+  of their handle, which runs the builder in a container (decisions 0280 to 0283).
 - What it does not have yet answers `501` with the code `worker.route.pending` and its fix: the
-  dashboard, sign-in by link, passkeys and builds.
+  dashboard, sign-in by link and passkeys.
 
 ## What a deploy needs
 
-Nothing here is deployed by the build or the tests. For the owner, in order:
+Nothing here is deployed by the build or the tests. `docs/hosted-deploy.md` is the full checklist with
+what each step needs; in short, for the owner, in order:
 
 1. A Cloudflare account, and `wrangler login` or `CLOUDFLARE_API_TOKEN` in the environment.
 2. `wrangler d1 create uses-ink`, and its id in `wrangler.toml` (`database_id`).

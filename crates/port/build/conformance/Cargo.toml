@@ -13,6 +13,7 @@ blob.workspace = true
 build.workspace = true
 model.workspace = true
 pollster.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

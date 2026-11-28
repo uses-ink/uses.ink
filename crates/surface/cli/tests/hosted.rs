@@ -72,7 +72,7 @@ impl Dev {
         let mut command = Command::new("wrangler");
         command
             .current_dir(&told.app)
-            .args(["dev", "--local", "--ip", "127.0.0.1", "--port"])
+            .args(["dev", "--local", "--enable-containers=false", "--ip", "127.0.0.1", "--port"])
             .arg(port.to_string())
             .arg("--inspector-port")
             .arg((u32::from(port) + 1000).to_string())

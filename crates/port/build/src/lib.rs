@@ -18,7 +18,7 @@ mod source;
 mod tree;
 
 pub use error::Error;
-pub use event::{Event, Events, Status, Trigger};
+pub use event::{Event, Events, Relayed, Status, Tag, TagError, Trigger};
 pub use id::{BuildId, BuildIdError};
 pub use port::{Build, Built, Outcome, Request};
 pub use source::{Branch, Kind, Pin, Revision, RevisionError, Source};

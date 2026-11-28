@@ -1,0 +1,35 @@
+[package]
+name = "uses-ink-build-image"
+description = "The builder in the hosted build container: a tiny HTTP entry that takes one job and streams its events, writing blobs only through the gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "builder"
+path = "src/main.rs"
+
+[dependencies]
+build-container.workspace = true
+build-process.workspace = true
+axum.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+model.workspace = true
+pollster.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread"] }
+
+[dev-dependencies]
+blob.workspace = true
+blob-dir.workspace = true
+build.workspace = true
+clock.workspace = true
+pollster.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

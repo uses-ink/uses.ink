@@ -3,13 +3,18 @@
 //! log. The logic is `edge-object-build`'s machine behind `edge-worker`'s `Building`; this
 //! module is the shell around it, which only a Worker can run.
 
+mod cloud;
+mod egress;
 mod failure;
 mod object;
 mod route;
 mod stack;
+mod tick;
 mod unbuilt;
 
+pub(crate) use egress::Egress;
 pub(crate) use failure::Failure;
 pub use object::BuildObject;
 pub(crate) use route::Live;
 pub(crate) use stack::Stack;
+pub(crate) use tick::{Tick, Wake};

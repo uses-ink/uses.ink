@@ -69,7 +69,9 @@ impl Crate<'_> {
     pub(crate) fn upload(&self) -> Result<String, Fault> {
         let out = self.shell.root().join(Shell::HOME).join("dry").join(self.dir.replace('/', "_"));
         let mut command = self.shell.command("wrangler", &self.path());
-        command.args(["deploy", "--dry-run", "--outdir"]).arg(&out);
+        // the image is built by the owner's deploy, not by a check: `--containers-rollout none` validates
+        // the configuration without the container engine (decision 0282)
+        command.args(["deploy", "--dry-run", "--containers-rollout", "none", "--outdir"]).arg(&out);
         let text = Shell::text(command)?;
         Ok(text.lines().filter(|line| line.contains("Total Upload")).collect::<Vec<_>>().join("; "))
     }

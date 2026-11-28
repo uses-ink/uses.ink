@@ -21,6 +21,27 @@ use model::{ExternalUrl, Hash};
 #[doc(hidden)]
 pub use pollster;
 
+/// What a build said, by the name of each event: the name of a typed event is its tag in the
+/// stored log, and an event relayed from another process has the tag its builder gave it.
+#[derive(Debug, Clone, Copy)]
+pub struct Said<'a>(pub &'a [Event]);
+
+impl Said<'_> {
+    /// Whether an event is named `tag`.
+    pub fn has(&self, tag: &str) -> bool {
+        self.0.iter().any(|event| match event {
+            Event::Relayed(relayed) => relayed.was.as_str() == tag,
+            other => {
+                serde_json::to_value(other)
+                    .ok()
+                    .and_then(|value| value.get("event")?.as_str().map(str::to_owned))
+                    .as_deref()
+                    == Some(tag)
+            }
+        })
+    }
+}
+
 /// What an adapter gives the suite.
 #[derive(Debug)]
 pub struct Harness<B, R> {
@@ -67,8 +88,8 @@ impl Success {
         let Outcome::Built(built) = outcome else { panic!("the good source did not build: {events:#?}") };
         assert!(matches!(events.first(), Some(Event::Started { .. })), "{events:#?}");
         assert!(matches!(events.last(), Some(Event::Finished { status: Status::Succeeded, .. })), "{events:#?}");
-        assert!(events.iter().any(|event| matches!(event, Event::SourceFetched { .. })));
-        assert!(events.iter().any(|event| matches!(event, Event::Rendered { .. })));
+        assert!(Said(&events).has("source-fetched"), "{events:#?}");
+        assert!(Said(&events).has("rendered"), "{events:#?}");
         assert!(!built.manifest.entries().is_empty());
         let tenant: Tenant = "site-a".parse().unwrap();
         for entry in built.manifest.entries() {
@@ -101,16 +122,17 @@ impl Refusal {
     /// It is refused, not an error: the stream says why and ends as refused, and nothing is
     /// stored.
     pub async fn check<B: Build, R: Blob>(harness: &Harness<B, R>) {
+        let tenant: Tenant = "site-a".parse().unwrap();
+        let before = harness.blobs.list(&tenant).await.unwrap();
         let (outcome, events) = harness.build(&harness.broken, "site-a").await;
         assert!(matches!(outcome, Outcome::Refused), "{outcome:?}");
         assert!(matches!(events.first(), Some(Event::Started { .. })));
         assert!(matches!(events.last(), Some(Event::Finished { status: Status::Refused, .. })), "{events:#?}");
         assert!(
-            events.iter().any(|event| matches!(event, Event::Diagnosed(_) | Event::Refused(_))),
+            Said(&events).has("diagnosed") || Said(&events).has("refused"),
             "refused without saying why: {events:#?}"
         );
-        let tenant: Tenant = "site-a".parse().unwrap();
-        assert!(harness.blobs.list(&tenant).await.unwrap().is_empty(), "a refused build stored blobs");
+        assert_eq!(harness.blobs.list(&tenant).await.unwrap(), before, "a refused build stored blobs");
     }
 }
 
@@ -121,9 +143,10 @@ pub struct Tenants;
 impl Tenants {
     /// A build under one tenant leaves nothing under another.
     pub async fn check<B: Build, R: Blob>(harness: &Harness<B, R>) {
-        harness.build(&harness.good, "site-a").await;
         let other: Tenant = "site-b".parse().unwrap();
-        assert!(harness.blobs.list(&other).await.unwrap().is_empty());
+        let before = harness.blobs.list(&other).await.unwrap();
+        harness.build(&harness.good, "site-a").await;
+        assert_eq!(harness.blobs.list(&other).await.unwrap(), before);
     }
 }
 
