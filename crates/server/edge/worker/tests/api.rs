@@ -156,7 +156,8 @@ fn what_the_worker_lacks_is_answered_as_pending() {
     ] {
         let (reply, body) = rig.answer(&Rig::request(method, &path, None));
         assert_eq!(reply.status.code(), 501, "{path}");
-        assert_eq!(body["problem"], "worker.route.pending", "{path}");
+        let code = if path.ends_with("/builds") { "worker.build.pending" } else { "worker.route.pending" };
+        assert_eq!(body["problem"], code, "{path}");
         assert!(body["message"].as_str().unwrap().contains("planned"), "{path}");
     }
 }

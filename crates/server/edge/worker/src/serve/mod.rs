@@ -5,12 +5,14 @@
 //! through in a `SendWrapper` and wrap the futures they return in one. A Worker's isolate runs one
 //! thread, so the wrapper's thread check never fails there (decision 0200).
 
+mod harness;
 mod sited;
 mod stored;
 
 #[cfg(target_arch = "wasm32")]
 mod fetch;
 
+pub use harness::Hosted;
 pub use sited::Sited;
 pub use stored::{Cut, Opened, Reading, Stored};
 

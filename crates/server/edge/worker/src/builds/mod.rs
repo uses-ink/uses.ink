@@ -8,11 +8,13 @@
 //! The class is declared by the Worker that deploys it (`uses-ink-edge-app`), around these.
 
 mod building;
+mod direct;
 mod settings;
 mod streamed;
 mod wire;
 
 pub use building::{Building, Live};
+pub use direct::{Direct, Pass, Unbuilt};
 pub use settings::{Settings, Unset};
 pub use streamed::Streamed;
 pub use wire::{Begin, Held, Log, Taken};

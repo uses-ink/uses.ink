@@ -12,7 +12,7 @@ use edge_api::{Courier, Outbox};
 use mail_cf::Cf;
 
 use crate::api::Mailing;
-use crate::platform::Platform;
+use crate::wasm::Platform;
 
 pub use relay::{Relay, Undelivered};
 pub use telling::Telling;

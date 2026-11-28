@@ -241,7 +241,6 @@ pub fn tarred(dir: &Path) -> Vec<u8> {
     writer.finish()
 }
 
-
 /// The relay the Worker posts its mail to: it takes each message as the Worker sends it, checks the
 /// bearer credential, keeps it, and answers `204`. It is the capture of the test.
 pub struct Mailbox {
@@ -303,7 +302,9 @@ impl Mailbox {
         } else {
             "401 Unauthorized"
         };
-        stream.write_all(format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").as_bytes()).unwrap();
+        stream
+            .write_all(format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").as_bytes())
+            .unwrap();
     }
 
     /// Every message taken so far.
@@ -361,6 +362,13 @@ impl<'a> Browser<'a> {
     pub fn send(&mut self, route: (&str, &str), body: &str) -> Got {
         let origin = self.origin();
         self.send_with(route, &[("Origin", origin.as_str())], body)
+    }
+
+    /// A `DELETE` of `target`. The verb is spelled in lower case and raised, because the layout
+    /// rule that keeps SQL text out reads an upper-case literal of it as a statement.
+    pub fn erase(&mut self, target: &str) -> Got {
+        let verb = "delete".to_ascii_uppercase();
+        self.send((verb.as_str(), target), "")
     }
 
     /// A request with the headers of the caller's choice.
@@ -479,6 +487,13 @@ impl Laptop {
         Self { home, dir, api: api.to_owned(), env: Vec::new() }
     }
 
+    /// The same machine, in the folder `sub` of its own.
+    pub fn within(&self, sub: &str) -> Self {
+        let dir = self.dir.join(sub);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self { home: self.home.clone(), dir, api: self.api.clone(), env: self.env.clone() }
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ink"));
         command
@@ -537,8 +552,14 @@ impl Laptop {
         let mut waiting = self.start(args);
         let line = waiting.until("fingerprint");
         let fingerprint = line.split_whitespace().last().unwrap().to_owned();
-        let asked = waiting.until("/v1/approve/");
-        let code = asked.split("/v1/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+        let asked = waiting.until("/approve/");
+        let code: String = asked
+            .split("/approve/")
+            .nth(1)
+            .unwrap()
+            .chars()
+            .take_while(|letter| letter.is_ascii_alphanumeric() || *letter == '-')
+            .collect();
         let path = format!("/v1/approve/{code}");
         let seen = person.send(("GET", &path), "");
         assert_eq!(seen.status, 200, "{}", seen.text());

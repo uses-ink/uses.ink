@@ -75,6 +75,7 @@ impl Order {
                 "uses-ink-edge-api",
                 "uses-ink-edge-conformance",
                 "uses-ink-edge-control",
+                "uses-ink-edge-folder",
                 "uses-ink-edge-object-build",
                 "uses-ink-edge-object-nonce",
                 "uses-ink-logging",

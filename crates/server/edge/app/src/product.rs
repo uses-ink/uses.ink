@@ -9,7 +9,7 @@ use control::{Control, Origin};
 use db_d1::D1;
 use edge::{Edge, Limits};
 use edge_api::Limits as Budget;
-use edge_worker::{Calls, Hosting, Platform, Post, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
+use edge_worker::{Calls, Hosting, Pass, Platform, Post, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
 use queue_cf::{Cf, Queues};
 use queue_rows::Local;
 use secret_worker::Worker;
@@ -98,6 +98,7 @@ pub(crate) struct Product {
     api: Calls<Answers>,
     host: String,
     post: Rc<Post>,
+    builds: Rc<Pass<Ports, Platform>>,
     serve: Serve<Sited<Ports, Platform>, Stored<R2>>,
 }
 
@@ -143,9 +144,11 @@ impl Product {
         let lookup = hosting.lookup();
         let post = Rc::new(Post::new(hosting.entering().mailing(), hosting.entering().outbox().clone()));
         let wired = hosting.wire((Arc::clone(&ports), db), (nonces()?, nonces()?), (Platform, Platform));
+        let builds =
+            Rc::new(Pass::new(Control::new(Arc::clone(&ports), origin.clone()), Arc::clone(&ports), Platform));
         let sites = Sited::new(Control::new(ports, origin), Platform, &lookup);
         let edge = Edge::new(sites, Stored::new(R2::new(bucket()?)), Limits::default()).map_err(Unstarted::Edge)?;
-        Ok(Self { api: Calls::new(wired, limits), host, post, serve: Serve::new(edge) })
+        Ok(Self { api: Calls::new(wired, limits), host, post, builds, serve: Serve::new(edge) })
     }
 
     /// The API's answer to `request`, whatever its path: the builds' routes ask it who may read.
@@ -176,7 +179,18 @@ impl Product {
             |port| format!("{}:{port}", url.host_str().unwrap_or_default()),
         );
         if authority == self.host {
+            let queues = request.method() == worker::Method::Post && url.path().ends_with("/source");
             let answered = self.api.respond(&mut request).await;
+            if queues && answered.as_ref().is_ok_and(|reply| reply.status_code() == 201) {
+                let builds = Rc::clone(&self.builds);
+                context.wait_until(async move {
+                    for step in builds.run().await {
+                        if let edge_worker::Done::Failed(error) = &step {
+                            console_error!("a build step failed: {error}");
+                        }
+                    }
+                });
+            }
             if self.post.waiting() {
                 let post = Rc::clone(&self.post);
                 context.wait_until(async move {

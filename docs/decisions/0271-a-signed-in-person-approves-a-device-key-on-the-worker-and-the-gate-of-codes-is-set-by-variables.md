@@ -13,7 +13,7 @@ supersedes: []
 
 `/v1/enrol` and `/v1/approve/<code>` answer on the Worker over D1, through the same `Enrol` and `Door` the self-host runs. A person signed in by 0270 looks at a code (`GET`), approves it with the fingerprint the machine printed (`POST`, a wrong fingerprint is 409), or declines it (`DELETE`). The operator's keys from `OPERATORS` and a device key are two accounts: the operator's key signs, it has no session and cannot approve (401), and the key a person approves belongs to that person's own account.
 
-The dashboard page `/approve/<code>` is not here: it is the dashboard's (decision 0274). The Worker answers the JSON API only.
+The dashboard page `/approve/<code>` is not here: it is the dashboard's. The Worker answers the JSON API only.
 
 `Keying` reads the settings of keys from variables, each over the self-host default: `KEY_DEVICE`, `KEY_DEPLOY`, `KEY_CEILING`, `ENROL_TTL`, `ENROL_GUESSES`, `ENROL_WAITING`, `ENROL_CLOSED`, `ENROL_LIMIT` and `ABUSE_LIMIT`.
 

@@ -1065,6 +1065,13 @@ fields = { reason = "text" }
 message = "the hosted Worker does not answer this yet: {reason}"
 fix = "use the signed API under `/v1` with `ink`; the dashboard, sign-in, passkeys and builds of the hosted Worker are planned (decision 0201)"
 
+[diagnostic."worker.build.pending"]
+severity = "error"
+fault = "operator"
+fields = { reason = "text" }
+message = "the hosted Worker does not build this yet: {reason}"
+fix = "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)"
+
 [diagnostic."hook.delivery.replayed"]
 severity = "error"
 fault = "source"

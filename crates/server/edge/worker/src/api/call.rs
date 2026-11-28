@@ -59,7 +59,7 @@ impl<A: Answers> Calls<A> {
         headers.entries().filter(|(name, _)| !matches!(name.as_str(), "authorization" | "cookie")).collect()
     }
 
-    /// The body, up to `limit` bytes: more is `Over`, and what was sent past it is not read.
+    /// The body, up to `limit` bytes: more is `Over`, and what was sent past it is not read (decision 0272).
     async fn read(incoming: &mut worker::Request, limit: u64) -> worker::Result<Payload> {
         let told = incoming.headers().get("content-length")?.and_then(|length| length.parse::<u64>().ok());
         if told.is_some_and(|length| length > limit) {
@@ -70,13 +70,18 @@ impl<A: Answers> Calls<A> {
         if told.unwrap_or(0) == 0 && !chunked {
             return Ok(Payload::Whole(Vec::new()));
         }
+        // the length a request tells is only the first refusal: what is read is counted, and the
+        // chunk that would take the body past the budget is not kept, so a request that lies about
+        // its length, or has none, holds at most `limit` bytes here and is cut where it crosses
         let mut stream = incoming.stream()?;
         let mut body = Vec::new();
         while let Some(chunk) = stream.next().await {
-            body.extend_from_slice(&chunk?);
-            if u64::try_from(body.len()).unwrap_or(u64::MAX) > limit {
+            let chunk = chunk?;
+            let held = u64::try_from(body.len()).unwrap_or(u64::MAX);
+            if held.saturating_add(u64::try_from(chunk.len()).unwrap_or(u64::MAX)) > limit {
                 return Ok(Payload::Over { limit });
             }
+            body.extend_from_slice(&chunk);
         }
         Ok(Payload::Whole(body))
     }

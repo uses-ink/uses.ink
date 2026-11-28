@@ -17,8 +17,14 @@ pub enum Pending {
 }
 
 impl Pending {
-    /// The code of the catalog.
+    /// The code of the catalog for a route the Worker does not answer.
     pub const CODE: &'static str = "worker.route.pending";
+
+    /// The code of the catalog for a build the Worker does not run (decision 0272).
+    pub const BUILD: &'static str = "worker.build.pending";
+
+    /// The fix the catalog gives for a build.
+    const BUILD_FIX: &'static str = "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)";
 
     /// The fix the catalog gives, which every answer carries.
     const FIX: &'static str = "use the signed API under `/v1` with `ink`; the dashboard, sign-in, passkeys and builds of the hosted Worker are planned (decision 0201)";
@@ -57,9 +63,13 @@ impl Pending {
 
     /// The answer: `501`, the code, what is missing and what to do.
     pub fn reply(self) -> Reply {
+        let (code, verb, fix) = match self {
+            Self::Build => (Self::BUILD, "build", Self::BUILD_FIX),
+            _ => (Self::CODE, "answer", Self::FIX),
+        };
         let problem = Problem {
-            problem: Self::CODE,
-            message: format!("the hosted Worker does not answer this yet: {}; {}", self.what(), Self::FIX),
+            problem: code,
+            message: format!("the hosted Worker does not {verb} this yet: {}; {fix}", self.what()),
             causes: Vec::new(),
             fields: std::collections::BTreeMap::from([("reason", self.what().to_owned())]),
         };

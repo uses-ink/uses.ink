@@ -11,8 +11,8 @@ use control::{AccountKind, Control, Id, NewAccount, Origin, Ports, Refusal};
 use db::Db;
 use edge_api::view::Problem;
 use edge_api::{
-    Answers, Api, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing,
-    Status, Window,
+    Answers, Api, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing, Status,
+    Window,
 };
 use edge_control::Settings as Lookup;
 use jiff::Timestamp;

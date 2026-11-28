@@ -197,12 +197,12 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert!(mail[0]["subject"].as_str().is_some_and(|subject| !subject.is_empty()), "{}", mail[0]);
     assert!(mail[0]["text"].as_str().unwrap().contains("15 minutes"), "{}", mail[0]);
     let token = Mailbox::token(&mail[0]);
-    let link = format!("/v1/login/{token}");
+    let spend = format!("/v1/login/{token}");
     // looking at a link does not spend it, and signs nobody in
-    let looked = browser.send(("GET", &link), "");
+    let looked = browser.send(("GET", &spend), "");
     assert_eq!((looked.status, looked.json()["purpose"].clone()), (200, json!("login")), "{}", looked.text());
     assert!(Browser::sets(&looked).is_empty(), "a GET signed somebody in");
-    let entered = browser.send(("POST", &link), "");
+    let entered = browser.send(("POST", &spend), "");
     assert_eq!(entered.status, 200, "{}\n{}", entered.text(), dev.said());
     assert_eq!(entered.json()["created_account"], json!(true), "{}", entered.text());
     let cookie = Browser::sets(&entered).remove(0);
@@ -216,8 +216,8 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     let shown = browser.send(("GET", "/v1/session"), "");
     assert_eq!(shown.status, 200, "{}", shown.text());
     assert!(shown.json()["expires"].as_str() < shown.json()["limit"].as_str(), "a sliding session: {}", shown.text());
-    assert_eq!(browser.send(("POST", &link), "").status, 404, "a link is spent once");
-    assert_eq!(browser.send(("GET", &link), "").status, 404);
+    assert_eq!(browser.send(("POST", &spend), "").status, 404, "a link is spent once");
+    assert_eq!(browser.send(("GET", &spend), "").status, 404);
     // the origin check: a state change comes from the dashboard's origin or from nowhere
     let nowhere = browser.send_with(("POST", "/v1/login"), &[], person);
     assert_eq!((nowhere.status, nowhere.json()["problem"].clone()), (403, json!("auth.origin.refused")));
@@ -238,7 +238,7 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert_eq!(rows.iter().filter(|row| row["current"] == json!(true)).count(), 1);
     let first = rows.iter().find(|row| row["current"] == json!(false)).unwrap()["id"].as_str().unwrap().to_owned();
     assert!(!listed.text().contains("ink-session"), "a secret in the list");
-    let revoked = other.send(("DELETE", &format!("/v1/sessions/{first}")), "");
+    let revoked = other.erase(&format!("/v1/sessions/{first}"));
     assert_eq!(revoked.status, 200, "{}", revoked.text());
     assert_eq!(browser.send(("GET", "/v1/session"), "").status, 401, "a revoked session still works");
     assert_eq!(other.send(("GET", "/v1/session"), "").status, 200);
@@ -251,7 +251,7 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert!(limited.header("retry-after").is_some_and(|seconds| seconds.parse::<u64>().is_ok()), "{}", limited.head);
     assert_eq!(limited.json()["problem"], "auth.rate.limited");
     // ending a session clears its cookie
-    let ended = other.send(("DELETE", "/v1/session"), "");
+    let ended = other.erase("/v1/session");
     assert_eq!(ended.status, 200, "{}", ended.text());
     assert!(Browser::sets(&ended).iter().any(|line| line.contains("Max-Age=0")), "{}", ended.head);
     assert_eq!(other.send(("GET", "/v1/session"), "").status, 401);
@@ -277,7 +277,10 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert_eq!(code, 0, "{text}\n{}", dev.said());
     assert!(text.contains("enrolled"), "{text}");
     assert!(!text.contains("ink-ed25519-1:"), "the private key was printed: {text}");
-    said.push(format!("e2e a device key was asked, compared, approved and enrolled in {} ms", enrolling.elapsed().as_millis()));
+    said.push(format!(
+        "e2e a device key was asked, compared, approved and enrolled in {} ms",
+        enrolling.elapsed().as_millis()
+    ));
     let who = laptop.ink(&["whoami", "--json"]);
     assert_eq!((who.code, who.json()["label"].clone()), (0, json!("laptop")), "{}", who.said());
     let keys = laptop.ink(&["key", "list", "--json"]);
@@ -287,7 +290,8 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     let init = laptop.ink(&["init", "--handle", "garden", "--json"]);
     assert_eq!(init.code, 0, "{}\n{}", init.said(), dev.said());
     let theirs = init.json()["site"].as_str().unwrap().to_owned();
-    let listed = wire.send(&audience, ("GET", "/v1/sites"), (&[("Authorization", &sign("GET", "/v1/sites", b""))], b""));
+    let listed =
+        wire.send(&audience, ("GET", "/v1/sites"), (&[("Authorization", &sign("GET", "/v1/sites", b""))], b""));
     assert_eq!(listed.status, 200, "{}", listed.text());
     assert!(listed.text().contains("diary") && !listed.text().contains("garden"), "{}", listed.text());
     let own = laptop.ink(&["key", "list", "--json"]).json();
@@ -323,17 +327,49 @@ fn the_product_worker_makes_a_site_serves_it_refuses_a_replay_and_suspends_it() 
     assert_eq!(revoked.code, 0, "{}", revoked.said());
     assert_eq!(ci.ink(&["whoami"]).code, 3, "a revoked key is a sign-in error");
     // guessing codes closes the gate for a while, for everyone
-    let held = ["AAAA-AAAA", "BBBB-BBBB", "CCCC-CCCC"].map(|code| owner.send(("GET", &format!("/v1/approve/{code}")), ""));
+    let held =
+        ["AAAA-AAAA", "BBBB-BBBB", "CCCC-CCCC"].map(|code| owner.send(("GET", &format!("/v1/approve/{code}")), ""));
     assert!(held.iter().all(|got| got.status == 404), "{:?}", held.iter().map(Got::text).collect::<Vec<_>>());
     let closed = owner.send(("GET", "/v1/approve/DDDD-DDDD"), "");
-    assert_eq!((closed.status, closed.json()["problem"].clone()), (429, json!("auth.enrolment.limited")), "{}", closed.text());
+    assert_eq!(
+        (closed.status, closed.json()["problem"].clone()),
+        (429, json!("auth.enrolment.limited")),
+        "{}",
+        closed.text()
+    );
     std::thread::sleep(Duration::from_millis(2500));
     assert_eq!(owner.send(("GET", &waiting), "").status, 200, "the gate opens again");
+    // the person pushes a folder: a source folder is refused by name, a built one is published
+    laptop.write("index.md", "# Garden\n\nA source folder.\n");
+    let source = laptop.ink(&["push", "--wait", "60"]);
+    assert_ne!(source.code, 0, "a source folder cannot be built on the Worker: {}", source.said());
+    assert!(source.said().contains("worker.build.pending"), "{}\n{}", source.said(), dev.said());
+    let output = laptop.dir.join("built");
+    let rendered = laptop.ink(&["build", "-o", output.to_str().unwrap()]);
+    assert_eq!(rendered.code, 0, "{}", rendered.said());
+    let folder = laptop.within("built");
+    let linked = folder.ink(&["init", "--site", &theirs, "--json"]);
+    assert_eq!(linked.code, 0, "{}", linked.said());
+    let pushing = std::time::Instant::now();
+    let pushed = folder.ink(&["push", "--wait", "60"]);
+    assert_eq!(pushed.code, 0, "{}\n{}", pushed.said(), dev.said());
+    said.push(format!("e2e ink push of a built folder finished in {} ms", pushing.elapsed().as_millis()));
+    let garden = format!("garden.localhost:{port}");
+    let served = wire.send(&garden, ("GET", "/"), (&[], b""));
+    assert_eq!(served.status, 200, "{}\n{}", served.text(), dev.said());
+    assert!(served.text().contains("A source folder"), "{}", served.text());
+    said.push(format!("e2e the pushed site was served in {} ms", served.millis));
+    let again = folder.ink(&["push", "--wait", "60"]);
+    assert_eq!(again.code, 0, "pushing the same tree twice is quiet: {}", again.said());
+
     // logout: the key revokes itself and the machine forgets it
     let out = laptop.ink(&["logout", "--json"]);
     assert_eq!(out.code, 0, "{}", out.said());
     assert_eq!(laptop.ink(&["whoami"]).code, 3);
-    said.push("e2e approval: keys listed and revoked, the operator and a device are two accounts, the gate closed on guesses".to_owned());
+    said.push(
+        "e2e approval: keys listed and revoked, the operator and a device are two accounts, the gate closed on guesses"
+            .to_owned(),
+    );
 
     for line in &said {
         writeln!(std::io::stdout(), "{line}").unwrap();

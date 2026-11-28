@@ -455,6 +455,9 @@ impl Message<'_> {
             Problem::WorkerRoutePending { reason, .. } => {
                 write!(out, "the hosted Worker does not answer this yet: {reason}")
             }
+            Problem::WorkerBuildPending { reason, .. } => {
+                write!(out, "the hosted Worker does not build this yet: {reason}")
+            }
             Problem::HookDeliveryReplayed { delivery, .. } => {
                 write!(out, "the webhook delivery {delivery} was seen already")
             }
@@ -894,6 +897,7 @@ impl Fix<'_> {
             Problem::HookHeaderMissing { .. } => true,
             Problem::HookSignatureInvalid => true,
             Problem::WorkerRoutePending { .. } => true,
+            Problem::WorkerBuildPending { .. } => true,
             Problem::HookDeliveryReplayed { .. } => true,
             Problem::HookPayloadMalformed { .. } => true,
             Problem::ForgeCallFailed => true,
@@ -1433,6 +1437,12 @@ impl Fix<'_> {
                 write!(
                     out,
                     "use the signed API under `/v1` with `ink`; the dashboard, sign-in, passkeys and builds of the hosted Worker are planned (decision 0201)"
+                )
+            }
+            Problem::WorkerBuildPending { .. } => {
+                write!(
+                    out,
+                    "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)"
                 )
             }
             Problem::HookDeliveryReplayed { .. } => {

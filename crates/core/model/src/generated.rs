@@ -929,6 +929,12 @@ pub enum Problem {
         /// Why, as the part that refused it says.
         reason: String,
     },
+    /// `worker.build.pending`: the hosted Worker does not build this yet: {reason}
+    #[serde(rename = "worker.build.pending")]
+    WorkerBuildPending {
+        /// Why, as the part that refused it says.
+        reason: String,
+    },
     /// `hook.delivery.replayed`: the webhook delivery {delivery} was seen already
     #[serde(rename = "hook.delivery.replayed")]
     HookDeliveryReplayed {
@@ -1275,6 +1281,7 @@ impl Problem {
         "hook.header.missing",
         "hook.signature.invalid",
         "worker.route.pending",
+        "worker.build.pending",
         "hook.delivery.replayed",
         "hook.payload.malformed",
         "forge.call.failed",
@@ -1464,6 +1471,7 @@ impl Problem {
             Self::HookHeaderMissing { .. } => "hook.header.missing",
             Self::HookSignatureInvalid => "hook.signature.invalid",
             Self::WorkerRoutePending { .. } => "worker.route.pending",
+            Self::WorkerBuildPending { .. } => "worker.build.pending",
             Self::HookDeliveryReplayed { .. } => "hook.delivery.replayed",
             Self::HookPayloadMalformed { .. } => "hook.payload.malformed",
             Self::ForgeCallFailed => "forge.call.failed",
@@ -1654,6 +1662,7 @@ impl Problem {
             Self::HookHeaderMissing { .. } => Severity::Error,
             Self::HookSignatureInvalid => Severity::Error,
             Self::WorkerRoutePending { .. } => Severity::Error,
+            Self::WorkerBuildPending { .. } => Severity::Error,
             Self::HookDeliveryReplayed { .. } => Severity::Error,
             Self::HookPayloadMalformed { .. } => Severity::Error,
             Self::ForgeCallFailed => Severity::Error,
@@ -1844,6 +1853,7 @@ impl Problem {
             Self::HookHeaderMissing { .. } => Fault::Source,
             Self::HookSignatureInvalid => Fault::Source,
             Self::WorkerRoutePending { .. } => Fault::Operator,
+            Self::WorkerBuildPending { .. } => Fault::Operator,
             Self::HookDeliveryReplayed { .. } => Fault::Source,
             Self::HookPayloadMalformed { .. } => Fault::Source,
             Self::ForgeCallFailed => Fault::Source,
@@ -2613,6 +2623,9 @@ impl From<&Problem> for Coded {
             Problem::WorkerRoutePending { reason, .. } => {
                 Coded::new("worker.route.pending", vec![Field::from(reason.clone())])
             }
+            Problem::WorkerBuildPending { reason, .. } => {
+                Coded::new("worker.build.pending", vec![Field::from(reason.clone())])
+            }
             Problem::HookDeliveryReplayed { delivery, .. } => {
                 Coded::new("hook.delivery.replayed", vec![Field::from(delivery.clone())])
             }
@@ -2863,6 +2876,7 @@ impl TryFrom<Coded> for Problem {
             "hook.header.missing" => Self::HookHeaderMissing { header: fields.next()? },
             "hook.signature.invalid" => Self::HookSignatureInvalid,
             "worker.route.pending" => Self::WorkerRoutePending { reason: fields.next()? },
+            "worker.build.pending" => Self::WorkerBuildPending { reason: fields.next()? },
             "hook.delivery.replayed" => Self::HookDeliveryReplayed { delivery: fields.next()? },
             "hook.payload.malformed" => Self::HookPayloadMalformed { reason: fields.next()? },
             "forge.call.failed" => Self::ForgeCallFailed,
