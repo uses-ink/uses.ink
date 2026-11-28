@@ -39,6 +39,14 @@ fn lines_are_cut_whatever_the_chunks_are() {
 }
 
 #[test]
+fn a_line_past_the_limit_is_refused_when_its_end_arrives_in_the_same_chunk() {
+    let mut lines = Lines::new(4);
+    assert!(lines.push(b"12345\n").is_err(), "a whole line past the limit is refused");
+    let mut lines = Lines::new(4);
+    assert_eq!(lines.push(b"1234\n").unwrap(), [b"1234".to_vec()], "a line at the limit is taken");
+}
+
+#[test]
 fn a_frame_is_an_event_or_the_last_line() {
     assert!(
         matches!(Frame::read(br#"{"event":"rendered","files":1}"#).unwrap(), Frame::Event { tag, .. } if tag == "rendered")

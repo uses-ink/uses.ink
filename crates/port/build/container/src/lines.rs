@@ -38,14 +38,18 @@ impl Lines {
         let mut done = Vec::new();
         for piece in chunk.split_inclusive(|byte| *byte == b'\n') {
             self.held.extend_from_slice(piece);
-            if self.held.last() == Some(&b'\n') {
+            let ended = self.held.last() == Some(&b'\n');
+            if ended {
                 self.held.pop();
+            }
+            if self.held.len() > self.limit {
+                return Err(TooLong { held: self.held.len(), limit: self.limit });
+            }
+            if ended {
                 let line = std::mem::take(&mut self.held);
                 if !line.is_empty() {
                     done.push(line);
                 }
-            } else if self.held.len() > self.limit {
-                return Err(TooLong { held: self.held.len(), limit: self.limit });
             }
         }
         Ok(done)
