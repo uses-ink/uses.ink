@@ -40,10 +40,9 @@ impl Render for Link<'_> {
         let rail = Rail {
             top,
             rows: vec![vec![Line::new().strong(Role::Link, self.link)]],
-            foot: Line::new().with(Role::Quiet, "opening it signs you in as the owner; lost it? ").with(
-                Role::Literal,
-                "ink serve --admin-link",
-            ),
+            foot: Line::new()
+                .with(Role::Quiet, "opening it signs you in as the owner; lost it? ")
+                .with(Role::Literal, "ink serve --admin-link"),
             flex: None,
         };
         rail.render(into);

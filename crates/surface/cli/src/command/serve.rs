@@ -309,8 +309,7 @@ impl args::Serve {
         let text = made.link.to_string();
         io.json(&crate::selfhost::report::startup::Relinked::of(&made, &text))?;
         io.result(&Answer::of(&text))?;
-        io.aside(Say::Errors, &crate::selfhost::report::startup::Link::new(&text, &made.valid))
-            .map(|()| Exit::Done)
+        io.aside(Say::Errors, &crate::selfhost::report::startup::Link::new(&text, &made.valid)).map(|()| Exit::Done)
     }
 
     /// Says the start on stderr: the whole report at `-q` and above, and at `-qq` still the

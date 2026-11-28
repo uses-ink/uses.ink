@@ -21,7 +21,8 @@ use rig::{Machine, Server};
 /// A site of many pages, so its build runs long enough to be seen running.
 fn big(machine: &Machine<'_>) {
     for page in 0..2500 {
-        let text = format!("---\ntitle: Page {page}\n---\n# Page {page}\n\nBody of page {page}, with some words in it.\n");
+        let text =
+            format!("---\ntitle: Page {page}\n---\n# Page {page}\n\nBody of page {page}, with some words in it.\n");
         machine.write(&format!("posts/p{page}.md"), &text);
     }
     machine.write("index.md", "# Slow\n");

@@ -5,8 +5,8 @@ use jiff::Timestamp;
 use unspliced::keyword::{ButtonType, InputType};
 use unspliced::{Halt, Lazy, Render, Sink, html};
 
-use crate::route::Path;
 use crate::escaped::Escaped;
+use crate::route::Path;
 use crate::style::look;
 use crate::view::block::{Post, Stamp};
 

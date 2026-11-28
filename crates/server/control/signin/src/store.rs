@@ -6,8 +6,8 @@ use mail::Address;
 use sea_query::{Expr, ExprTrait, IntoTableRef, Order, Query};
 
 use super::{
-    Audit, Context, Digest, Drawn, Entered, Error, Factor, Issued, Label, Passed, Pending, Presented, Proof, Purpose, Refused,
-    Relinked, Requested, Session, Settings, Sort, Ttl,
+    Audit, Context, Digest, Drawn, Entered, Error, Factor, Issued, Label, Passed, Pending, Presented, Proof, Purpose,
+    Refused, Relinked, Requested, Session, Settings, Sort, Ttl,
 };
 use control_rows::fields::Fields;
 use control_rows::id::{Account as AccountKind, Id, Session as SessionKind};

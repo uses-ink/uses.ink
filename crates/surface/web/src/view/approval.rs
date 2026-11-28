@@ -67,7 +67,16 @@ impl Pending {
         reach: Reach,
         times: (Timestamp, Timestamp),
     ) -> Self {
-        Self { frame: Frame::elsewhere(), code, label, fingerprint, reach, asked: times.0, now: times.1, orgs: Vec::new() }
+        Self {
+            frame: Frame::elsewhere(),
+            code,
+            label,
+            fingerprint,
+            reach,
+            asked: times.0,
+            now: times.1,
+            orgs: Vec::new(),
+        }
     }
 }
 

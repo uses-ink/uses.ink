@@ -479,7 +479,13 @@ impl<A: Answers> Screens for Browser<'_, A> {
         let mut sessions = Vec::new();
         for listed in self.json::<Vec<Listed>>("/v1/sessions").await? {
             let id: Id<SessionKind> = listed.id.parse().map_err(|source| Said::unread(&source))?;
-            sessions.push(view::Seen { id, created: listed.created, seen: listed.seen, current: listed.current, label: listed.label });
+            sessions.push(view::Seen {
+                id,
+                created: listed.created,
+                seen: listed.seen,
+                current: listed.current,
+                label: listed.label,
+            });
         }
         let passkeys = self
             .json::<Vec<Passkey>>("/v1/passkeys")

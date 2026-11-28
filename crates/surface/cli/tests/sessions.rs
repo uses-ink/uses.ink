@@ -69,11 +69,8 @@ fn a_session_is_named_listed_with_its_name_and_unnamed_and_only_by_its_person() 
     assert_eq!((long.status(), long.problem().as_str()), ("400", "auth.session.label"), "{}", long.text);
     let blank = here.send(("PUT", &format!("/v1/sessions/{id}")), &json!({ "label": "" }).to_string());
     assert_eq!((blank.status(), blank.problem().as_str()), ("400", "auth.session.label"), "{}", blank.text);
-    let foreign = here.send_with(
-        ("POST", &format!("/account/labels/{id}")),
-        &[("Origin", "http://evil.example")],
-        "label=x",
-    );
+    let foreign =
+        here.send_with(("POST", &format!("/account/labels/{id}")), &[("Origin", "http://evil.example")], "label=x");
     assert_eq!(foreign.status(), "403", "{}", foreign.text);
     let mine = here.send(("GET", "/v1/sessions"), "").json();
     let here_id = mine.as_array().unwrap().iter().find(|row| row["current"] == true).unwrap()["id"].clone();

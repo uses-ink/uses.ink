@@ -3,11 +3,11 @@
 //! nothing, the same step-up, and the same fingerprint comparison as `ink`'s own approvals.
 
 use clock::{Clock as _, System};
+use control::{AccountKind, Id};
 use edge_api::{Answers, Method, Status};
 use jiff::Timestamp;
 use serde::Deserialize;
 use web::view::{Decided, Pending, Reach, Settled};
-use control::{AccountKind, Id};
 use web::{Failure, UserCode, Verdict};
 
 use crate::selfhost::dash::browser::Browser;
@@ -39,7 +39,8 @@ impl<A: Answers> Browser<'_, A> {
         let reach = Reach { kind: seen.kind, site: seen.site, rights: seen.rights, lifetime: seen.lifetime };
         let orgs = self.pages.control.orgs_of(who).await?;
         let orgs = orgs.into_iter().map(|standing| (standing.org.id, standing.org.name.clone())).collect();
-        Ok(Pending::new(code.clone(), (seen.label, seen.fingerprint), reach, (seen.asked, System.now())).with_orgs(orgs))
+        Ok(Pending::new(code.clone(), (seen.label, seen.fingerprint), reach, (seen.asked, System.now()))
+            .with_orgs(orgs))
     }
 
     /// Approves or turns down the request `code` names, and the page that says which.

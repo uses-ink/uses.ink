@@ -228,7 +228,8 @@ fn a_member_leaves_an_organization_and_its_last_owner_cannot() {
     // a writer leaves through the Account screen's form, which asks for no right to manage members
     let before = ann.send(("GET", "/account"), "");
     assert!(before.body().contains("action=\"/account/leaves\""), "{}", before.body());
-    let foreign = ann.send_with(("POST", "/account/leaves"), &[("Origin", "http://evil.example")], &format!("org={org}"));
+    let foreign =
+        ann.send_with(("POST", "/account/leaves"), &[("Origin", "http://evil.example")], &format!("org={org}"));
     assert_eq!(foreign.status(), "403", "a post from another origin changes nothing: {}", foreign.text);
     let bad = ann.send(("POST", "/account/leaves"), "org=nope");
     assert_eq!(bad.status(), "400", "{}", bad.text);
@@ -300,7 +301,11 @@ fn a_deploy_key_is_given_to_an_organization_on_the_approval_page_with_the_same_f
     assert!(seen.body().contains(&org), "{}", seen.body());
     let strange = bob.send(("GET", &page), "");
     assert_eq!(strange.status(), "200", "{}", strange.text);
-    assert!(!strange.body().contains("name=\"org\""), "a person in no organization is offered none: {}", strange.body());
+    assert!(
+        !strange.body().contains("name=\"org\""),
+        "a person in no organization is offered none: {}",
+        strange.body()
+    );
 
     // the fingerprint is checked as it is for a device key: a wrong one gives nothing away
     let wrong = ann.send(("POST", &page), &format!("fingerprint=AAAA-BBBB-CC&org={org}"));

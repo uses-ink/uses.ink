@@ -139,10 +139,12 @@ impl Route {
         }
         match (first, second, third) {
             (Some("account"), None, None) => get(Self::Account),
-            (Some("account"), Some(name @ ("orgs" | "members" | "roles" | "removals" | "leaves")), None) => match request.method {
-                Method::Post => Seating::read(name, &request.body).map(Self::Seat),
-                Method::Get => Err(Failure::Method { used: Method::Get }),
-            },
+            (Some("account"), Some(name @ ("orgs" | "members" | "roles" | "removals" | "leaves")), None) => {
+                match request.method {
+                    Method::Post => Seating::read(name, &request.body).map(Self::Seat),
+                    Method::Get => Err(Failure::Method { used: Method::Get }),
+                }
+            }
             (Some("account"), Some("labels"), Some(id)) => match request.method {
                 Method::Post => Ok(Self::NameSession(
                     Segment(id).session()?,

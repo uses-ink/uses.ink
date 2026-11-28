@@ -64,7 +64,12 @@ impl Screens for Fake {
         std::future::ready(Err(Failure::NoSite { handle: Fixtures::handle() }))
     }
 
-    fn name_session(&self, _: Id<AccountKind>, _: Id<control::SessionKind>, _: &str) -> impl Future<Output = Result<(), Failure>> {
+    fn name_session(
+        &self,
+        _: Id<AccountKind>,
+        _: Id<control::SessionKind>,
+        _: &str,
+    ) -> impl Future<Output = Result<(), Failure>> {
         std::future::ready(Ok(()))
     }
 
@@ -106,7 +111,9 @@ impl Screens for Fake {
         verdict: &Verdict,
     ) -> impl Future<Output = Result<Settled, Failure>> {
         let decided = match verdict {
-            Verdict::Allow(print) | Verdict::Give(print, _) => Decided::Approved { fingerprint: print.as_str().to_owned(), expires: None },
+            Verdict::Allow(print) | Verdict::Give(print, _) => {
+                Decided::Approved { fingerprint: print.as_str().to_owned(), expires: None }
+            }
             Verdict::Deny => Decided::Denied,
         };
         std::future::ready(Ok(Settled::new(decided, Fixtures::at("2026-11-01T12:00:00Z"))))
