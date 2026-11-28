@@ -4,8 +4,6 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, reason = "tests stop at the first surprise")]
 
-extern crate uses_ink_host_native as host_native;
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 

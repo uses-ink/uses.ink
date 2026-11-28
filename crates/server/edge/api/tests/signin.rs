@@ -9,8 +9,6 @@
     reason = "tests stop at the first surprise and read top to bottom"
 )]
 
-extern crate uses_ink_edge_api as edge_api;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

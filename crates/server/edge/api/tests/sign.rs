@@ -10,10 +10,7 @@
     reason = "tests stop at the first surprise and read top to bottom"
 )]
 
-extern crate uses_ink_edge_api as edge_api;
-
-mod support;
-
+use crate::support;
 use std::time::Duration;
 
 use edge_api::{

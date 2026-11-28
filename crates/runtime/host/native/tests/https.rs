@@ -4,13 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, reason = "tests stop at the first surprise")]
 
-extern crate uses_ink_host_native as host_native;
-
-#[path = "support/origin.rs"]
-mod origin;
-#[path = "../../../../core/https/tests/support/server.rs"]
-mod server;
-
+use crate::{origin, server};
 use std::fmt::Write;
 
 use fixture::origin::Origin;

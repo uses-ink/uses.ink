@@ -9,10 +9,7 @@
     reason = "tests stop at the first surprise and read top to bottom"
 )]
 
-extern crate uses_ink_edge_api as edge_api;
-
-mod support;
-
+use crate::support;
 use control::{AccountKind, Control, Id, NewAccount};
 use edge_api::tar::Writer;
 use edge_api::{Limits, Method, Payload, Status};

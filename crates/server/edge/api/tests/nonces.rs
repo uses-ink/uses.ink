@@ -2,8 +2,6 @@
 
 #![allow(clippy::unwrap_used, reason = "tests stop at the first surprise")]
 
-extern crate uses_ink_edge_api as edge_api;
-
 use edge_api::{NonceCase, Remembered};
 
 #[test]

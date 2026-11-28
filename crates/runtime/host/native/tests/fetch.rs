@@ -4,11 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, reason = "tests stop at the first surprise")]
 
-extern crate uses_ink_host_native as host_native;
-
-#[path = "support/origin.rs"]
-mod origin;
-
+use crate::origin;
 use fixture::origin::Origin;
 use host_native::{Cloning, Failed, Fetch, FetchLimits, Memory, Repository};
 use model::git::{Auth, Budget, Depth, Git, Network, Refused, Request, Scheme};

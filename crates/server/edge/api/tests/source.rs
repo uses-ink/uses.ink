@@ -3,10 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests stop at the first surprise")]
 
-extern crate uses_ink_edge_api as edge_api;
-
-mod support;
-
+use crate::support;
 use build::{Leaf, Tree};
 use edge_api::tar::{Limits as Reading, Tree as Files, Writer};
 use edge_api::{Limits, Method, Status};

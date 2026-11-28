@@ -11,11 +11,7 @@
     reason = "tests stop at the first surprise and read top to bottom"
 )]
 
-extern crate uses_ink_edge_api as edge_api;
-
-#[path = "support/authenticator.rs"]
-mod authenticator;
-
+use crate::authenticator;
 use std::sync::Arc;
 use std::time::Duration;
 

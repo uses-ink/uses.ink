@@ -3,8 +3,6 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, reason = "tests stop at the first surprise")]
 
-extern crate uses_ink_host_native as host_native;
-
 use host_native::Grammars;
 use model::highlight::{Capture, Highlight, Run, Unhighlighted};
 
