@@ -112,24 +112,119 @@ fn the_navigation_is_one_named_landmark_with_at_most_one_current_tab_and_every_m
     assert_eq!(Structure(&signin).tags("a").iter().filter(|tag| tag.contains("aria-current")).count(), 0);
 }
 
+/// The stylesheet as the pages carry it, read as rules: each leaf block's declarations. What a rule
+/// sets is read from the sheet itself, so a ground added to it is judged without the test knowing.
+struct Rules(Vec<Vec<(String, String)>>);
+
+impl Rules {
+    fn of(page: &str) -> Self {
+        let open = page.find("<style").unwrap();
+        let from = open + page[open..].find('>').unwrap() + 1;
+        let css = &page[from..from + page[from..].find("</style>").unwrap()];
+        let (mut rules, mut depth, mut start) = (Vec::new(), 0_usize, 0_usize);
+        for (at, c) in css.char_indices() {
+            match c {
+                '{' => {
+                    depth += 1;
+                    start = at + 1;
+                }
+                '}' => {
+                    // a block that holds no block is a rule; one that holds blocks is only their frame
+                    if css[start..at].find('{').is_none() && depth > 0 {
+                        rules.push(Self::declarations(&css[start..at]));
+                    }
+                    depth = depth.saturating_sub(1);
+                    start = at + 1;
+                }
+                _ => {}
+            }
+        }
+        Self(rules)
+    }
+
+    fn declarations(body: &str) -> Vec<(String, String)> {
+        body.split(';')
+            .filter_map(|declaration| declaration.split_once(':'))
+            .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
+            .collect()
+    }
+
+    /// The palette colours named by `var(--name)` in `value`, in order.
+    fn colours(value: &str) -> Vec<Colour> {
+        value
+            .split("var(--")
+            .skip(1)
+            .filter_map(|rest| {
+                let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+                Colour::ALL.iter().find(|colour| colour.name() == name).copied()
+            })
+            .collect()
+    }
+
+    /// What `property` is set to in `rule`, as palette colours.
+    fn set(rule: &[(String, String)], property: &str) -> Vec<Colour> {
+        rule.iter().filter(|(name, _)| name == property).flat_map(|(_, value)| Self::colours(value)).collect()
+    }
+
+    /// Every colour the sheet puts under text: a background, or the fill a box lays behind itself.
+    fn grounds(&self) -> Vec<Colour> {
+        let mut found: Vec<Colour> = self
+            .0
+            .iter()
+            .flat_map(|rule| {
+                ["background", "background-color", "--fill"].into_iter().flat_map(|property| Self::set(rule, property))
+            })
+            .collect();
+        found.sort_by_key(|colour| colour.name());
+        found.dedup();
+        found
+    }
+
+    /// Where `text` is set on its own ground in one rule: the pairs a reader meets together.
+    fn pairs(&self, text: Colour) -> Vec<(Colour, Colour)> {
+        self.0
+            .iter()
+            .filter(|rule| Self::set(rule, "color").contains(&text))
+            .flat_map(|rule| {
+                let grounds = Self::set(rule, "background");
+                grounds.into_iter().map(move |ground| (text, ground))
+            })
+            .collect()
+    }
+}
+
 #[test]
 fn the_text_colours_the_sheet_sets_meet_aa_on_the_grounds_they_sit_on() {
-    let grounds = [Colour::Paper, Colour::Bucket, Colour::Sky, Colour::Mint, Colour::Pink, Colour::Cloud];
-    for ground in grounds {
-        let ratio = Shade::from(Colour::Ink).against(&Shade::from(ground));
+    let sheet = Rules::of(&SignIn::new().page());
+    let grounds = sheet.grounds();
+    // the sheet was read: the paper and the fills of the paint box are there
+    for ground in [Colour::Paper, Colour::Bucket, Colour::Mint, Colour::Sky] {
+        assert!(grounds.contains(&ground), "the sheet sets {} as a ground: {grounds:?}", ground.name());
+    }
+    // the default text is ink, and ink is read on every ground the sheet sets
+    for ground in &grounds {
+        let ratio = Shade::from(Colour::Ink).against(&Shade::from(*ground));
         assert!(ratio >= 4.5, "ink on {}: {ratio}", ground.name());
     }
-    for ground in [Colour::Paper, Colour::Cloud, Colour::Bucket, Colour::Mint, Colour::Sky] {
-        let ratio = Shade::from(Colour::Pencil).against(&Shade::from(ground));
-        assert!(ratio >= 4.5, "pencil on {}: {ratio}", ground.name());
+    // a colour the sheet sets as text meets AA on the ground its own rule gives it
+    let mut judged = 0;
+    for text in [Colour::Ink, Colour::Pencil, Colour::Pen] {
+        for (text, ground) in sheet.pairs(text) {
+            let ratio = Shade::from(text).against(&Shade::from(ground));
+            assert!(ratio >= 4.5, "{} on {}: {ratio}", text.name(), ground.name());
+            judged += 1;
+        }
     }
-    // the red pen is text only on paper: on a fill it is not readable, so the sheet never sets it there
+    assert!(judged >= 4, "the sheet sets text on its own grounds in several rules: {judged}");
+    // pencil is set on paper, and the red pen is text only on paper: on a fill it is not readable,
+    // so the sheet must never set it on one
     let pen = Shade::from(Colour::Pen).against(&Shade::from(Colour::Paper));
     assert!(pen >= 4.5, "pen on paper: {pen}");
     assert!(
         Shade::from(Colour::Pen).against(&Shade::from(Colour::Pink)) < 4.5,
         "the rule above is why red stays off pink"
     );
+    assert!(sheet.pairs(Colour::Pen).iter().all(|(_, ground)| *ground == Colour::Paper), "pen only on paper");
 }
 
 #[test]
