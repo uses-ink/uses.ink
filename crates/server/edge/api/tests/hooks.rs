@@ -13,11 +13,12 @@
 extern crate uses_ink_edge_api as edge_api;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use authority_forge::{Challenge, Limits as Forged, Proven, Repo};
 use blob_dir::Directory;
 use build::{Source, Trigger};
-use clock::{Counter, Manual};
+use clock::{Counter, Draw, Manual};
 use control::{
     AccountKind, Binding, Control, Domain, Id, JobState, NewAccount, NewRepo, NewSite, Origin, Remembered, SiteKind,
     Treed,
@@ -46,14 +47,45 @@ fn start() -> Timestamp {
     Timestamp::from_second(1_800_000_000).unwrap()
 }
 
-struct World {
-    hooks: Hooks<Ports, Seen, &'static Manual, Counter>,
+struct World<D = Counter> {
+    hooks: Hooks<Ports, Seen, &'static Manual, D>,
     site: Id<SiteKind>,
     _folder: tempfile::TempDir,
 }
 
 impl World {
     fn new() -> Self {
+        Self::with(Counter::new())
+    }
+}
+
+/// A source of ids that fails once, so the first push cannot be queued.
+struct Flaky {
+    dry: AtomicBool,
+    counter: Counter,
+}
+
+#[derive(Debug)]
+struct Dry;
+
+impl std::fmt::Display for Dry {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("no id was drawn")
+    }
+}
+
+impl std::error::Error for Dry {}
+
+impl Draw for Flaky {
+    type Error = Dry;
+
+    fn bytes(&self) -> Result<[u8; 16], Dry> {
+        if self.dry.swap(false, Ordering::Relaxed) { Err(Dry) } else { Ok(self.counter.bytes().unwrap()) }
+    }
+}
+
+impl<D: Draw> World<D> {
+    fn with(draw: D) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let db = Arc::new(Sqlite::memory().unwrap());
         let steps = control::Schema::after(
@@ -95,7 +127,7 @@ impl World {
         pollster::block_on(control.claim_repo(asking)).unwrap();
         pollster::block_on(control.bind_repo(Binding { site, proof: Proven::of(repo), at: start() })).unwrap();
         let clock: &'static Manual = Box::leak(Box::new(Manual::new(start(), 0)));
-        let hooks = Hooks::new(control, Seen::new(), (clock, Counter::new()), (Forged::DEFAULT, Previews(0)));
+        let hooks = Hooks::new(control, Seen::new(), (clock, draw), (Forged::DEFAULT, Previews(0)));
         Self { hooks, site, _folder: folder }
     }
 
@@ -146,6 +178,20 @@ fn a_signed_push_queues_a_build_and_a_replay_of_the_delivery_is_refused() {
 }
 
 #[test]
+fn a_push_that_could_not_be_queued_is_taken_when_the_forge_sends_it_again() {
+    let world = World::with(Flaky { dry: AtomicBool::new(true), counter: Counter::new() });
+    let (status, told) = world.push("d-1", PUSH, PUSH_SIG);
+    assert_eq!((status, told["outcome"].as_str()), (Status::Internal, Some("failed")), "{told}");
+    assert_eq!(world.jobs().len(), 0);
+    // the retry of the same delivery is not a replay: its claim was let go with the failure
+    let (status, told) = world.push("d-1", PUSH, PUSH_SIG);
+    assert_eq!((status, told["outcome"].as_str()), (Status::Accepted, Some("queued")), "{told}");
+    assert_eq!(world.jobs().len(), 1);
+    // and once it is queued the id is spent
+    assert_eq!(world.push("d-1", PUSH, PUSH_SIG).0, Status::Conflict);
+}
+
+#[test]
 fn a_delivery_that_is_not_what_it_says_is_refused_the_same_way() {
     let world = World::new();
     let bad = world.push("d-1", PUSH, "sha256=00");
@@ -155,11 +201,12 @@ fn a_delivery_that_is_not_what_it_says_is_refused_the_same_way() {
     assert_eq!((stranger.0, stranger.1["problem"].as_str()), (Status::Unauthorized, Some("hook.signature.invalid")));
     // no signature header at all is the same answer, to the byte, for a followed repository and
     // for one that is not
-    let bare = |body: &[u8]| {
-        world.deliver("github", &[("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "d-9")], body)
-    };
+    let bare = |body: &[u8]| world.deliver("github", &[("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "d-9")], body);
     assert_eq!(bare(PUSH), bare(OTHER));
-    assert_eq!((bare(PUSH).0, bare(PUSH).1["problem"].as_str().map(str::to_owned)), (Status::Unauthorized, Some("hook.signature.invalid".to_owned())));
+    assert_eq!(
+        (bare(PUSH).0, bare(PUSH).1["problem"].as_str().map(str::to_owned)),
+        (Status::Unauthorized, Some("hook.signature.invalid".to_owned()))
+    );
     assert_eq!(bare(PUSH).1, bad.1);
     let mut tampered = PUSH.to_vec();
     tampered.push(b' ');

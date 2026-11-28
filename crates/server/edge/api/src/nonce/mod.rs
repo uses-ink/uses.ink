@@ -32,6 +32,16 @@ pub enum Claimed {
     },
 }
 
+/// What releasing a nonce did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Released {
+    /// Forgotten: the same pair can be claimed again.
+    Done,
+    /// Kept until its window ends: the store cannot forget one.
+    Kept,
+}
+
 /// One claim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Claiming {
@@ -56,6 +66,14 @@ pub trait Nonces {
 
     /// Remembers the nonce of `claiming` until its end, or says why not.
     async fn claim(&self, claiming: Claiming) -> Result<Claimed, Self::Error>;
+
+    /// Forgets the nonce of `claiming`, so a delivery that was claimed and then could not be acted
+    /// on is accepted again when the forge sends it again. A store that cannot says
+    /// [`Released::Kept`], which is what a store that forgets nothing answers.
+    async fn release(&self, claiming: Claiming) -> Result<Released, Self::Error> {
+        let _ = claiming;
+        Ok(Released::Kept)
+    }
 }
 
 /// The nonces seen, per key, each until the end of its window. Memory only: a restart loses them,
@@ -90,10 +108,26 @@ impl Remembered {
     }
 }
 
+impl Remembered {
+    fn forget(&self, claiming: Claiming) -> Released {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(nonces) = seen.get_mut(&claiming.key) else { return Released::Done };
+        nonces.remove(&claiming.nonce);
+        if nonces.is_empty() {
+            seen.remove(&claiming.key);
+        }
+        Released::Done
+    }
+}
+
 impl Nonces for Remembered {
     type Error = Infallible;
 
     fn claim(&self, claiming: Claiming) -> impl std::future::Future<Output = Result<Claimed, Infallible>> {
         std::future::ready(Ok(self.remember(claiming)))
+    }
+
+    fn release(&self, claiming: Claiming) -> impl std::future::Future<Output = Result<Released, Infallible>> {
+        std::future::ready(Ok(self.forget(claiming)))
     }
 }

@@ -23,7 +23,7 @@ use serde::Serialize;
 use sig::{KeyId, Nonce};
 use watch::{Head, HeadError, Outcome, Previews, Pushed, Watch};
 
-use crate::nonce::{Claimed, Claiming, Nonces};
+use crate::nonce::{Claimed, Claiming, Nonces, Released};
 use crate::port::{Port, Unnamed};
 use crate::reply::{Media, Method, Payload, Reply, Request, Status};
 use crate::view::Problem;
@@ -265,14 +265,18 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
         let received = self
             .verify(forge, (&repo, secret), (&headers, body, now))
             .map_err(|refused| Self::masked(forge, refused))?;
-        self.remember(forge, (&repo, &headers), now).await?;
+        let claiming = self.remember(forge, (&repo, &headers), now).await?;
         let told = match received {
             Received::Ignored(ignored) => Told { outcome: "ignored", build: None, why: Some(ignored.to_string()) },
             Received::Push(push) => {
                 let head: Head = push.revision.as_str().parse().map_err(Declined::Head)?;
                 let pushed = Pushed { branch: push.branch, head, default: push.default };
                 let watch = Watch::pusher(&self.control, (&self.clocks.0, &self.clocks.1), self.previews);
-                Self::told(watch.pushed(claim.site, &pushed).await)
+                let told = Self::told(watch.pushed(claim.site, &pushed).await);
+                if told.outcome == "failed" {
+                    self.forget(forge, claiming).await?;
+                }
+                told
             }
             _ => Told { outcome: "ignored", build: None, why: Some("the delivery is not a push".to_owned()) },
         };
@@ -281,7 +285,7 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
 
     /// Claims the delivery id of the headers in the nonce store, which is the replay memory: the
     /// forge crate's own window lives only as long as one delivery.
-    async fn remember(&self, forge: Forge, seen: (&Repo, &Headers), now: Timestamp) -> Result<(), Declined<P>> {
+    async fn remember(&self, forge: Forge, seen: (&Repo, &Headers), now: Timestamp) -> Result<Claiming, Declined<P>> {
         let (repo, headers) = seen;
         let id = match forge {
             Forge::Github => headers.need(Github::DELIVERY),
@@ -299,11 +303,23 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
             most: self.limits.remembered,
         };
         match self.nonces.claim(claiming).await.map_err(|error| Declined::Nonces(Unnamed::new(Port::Nonces, error)))? {
-            Claimed::Fresh => Ok(()),
+            Claimed::Fresh => Ok(claiming),
             Claimed::Replay => Err(Declined::Replayed),
             Claimed::Full => Err(Declined::Flooded { most: self.limits.remembered }),
             Claimed::Quiet { seconds } => Err(Declined::Quiet { seconds }),
         }
+    }
+
+    /// Lets go of the claim of a delivery whose build could not be queued, so the forge's retry of
+    /// it is taken and not refused as a replay. A store that cannot forget keeps the claim until
+    /// its window ends, which the log says.
+    async fn forget(&self, forge: Forge, claiming: Claiming) -> Result<(), Declined<P>> {
+        let released =
+            self.nonces.release(claiming).await.map_err(|error| Declined::Nonces(Unnamed::new(Port::Nonces, error)))?;
+        if released == Released::Kept {
+            logging::warn!(name: logging::event::HOOK_RECEIVED, forge = forge.name(), outcome = "claim-kept");
+        }
+        Ok(())
     }
 
     fn told(outcome: Outcome) -> Told {

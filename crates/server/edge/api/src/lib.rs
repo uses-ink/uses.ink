@@ -59,7 +59,7 @@ pub use fault::{Denied, Fault, Forged, Intake};
 pub use hooks::{HOOKS, Hooks, Told};
 pub use limits::{Asked, Limit, Limits, Raised};
 pub use nonce::Case as NonceCase;
-pub use nonce::{Claimed, Claiming, Nonces, Remembered};
+pub use nonce::{Claimed, Claiming, Nonces, Released, Remembered};
 pub use operator::{NoOperators, OperatorFile, OperatorKey, Operators, Roll, Unreadable as OperatorError};
 pub use port::{Port, Unnamed};
 pub use reply::{Header, Media, Method, Payload, Reply, Request, Status, UnknownMethod};
