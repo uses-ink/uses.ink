@@ -130,3 +130,54 @@ fn settings_read_their_variables_and_refuse_what_cannot_be() {
     let short = Settings::read(&Map(HashMap::from([("BUILD_LEASE", "30"), ("BUILD_WALL", "10")])), 3);
     assert!(matches!(short, Err(Unset::Limits(_))));
 }
+
+#[test]
+fn what_the_egress_handler_tells_is_in_the_live_log_now_and_in_the_settled_log_before_the_last_event() {
+    let building = Building::new(Limits::DEFAULT);
+    let clock = Manual::new(Timestamp::from_millisecond(1_000).unwrap(), 0);
+    assert_eq!(building.begin(begin(1, 1), Time(1_000)), Taken::Accepted { reaped: None });
+    let refusal = Event::Relayed(build::Relayed {
+        was: "egress-refused".parse().unwrap(),
+        body: serde_json::Map::from_iter([("code".to_owned(), "build.egress.refused".into())]),
+    });
+    building.note(id(1), refusal.clone(), Time(1_100));
+    // another build's note is not taken for this one
+    building.note(id(2), refusal.clone(), Time(1_100));
+    let Log::Lines { body, .. } = building.read(id(1), None) else { panic!("no live log") };
+    assert!(String::from_utf8(body).unwrap().contains("build.egress.refused"), "the live log has it at once");
+    let streamed = Streamed::new(Saying, &building, &clock);
+    let mut kept: Vec<Event> = Vec::new();
+    pollster::block_on(streamed.run(&request(1), &mut kept)).unwrap();
+    assert!(matches!(kept.first(), Some(Event::Relayed(_))), "{kept:?}");
+    assert!(matches!(kept.last(), Some(Event::Finished { .. })), "{kept:?}");
+    assert_eq!(building.noted(id(1)), Vec::<Event>::new());
+    assert_eq!(building.noted(id(2)), vec![refusal]);
+}
+
+#[test]
+fn the_write_caps_are_settings_with_defaults_and_nonsense_is_named() {
+    use std::collections::HashMap;
+    use uses_ink_edge_worker::{Settings, Unset, Vars};
+
+    struct Map(HashMap<&'static str, &'static str>);
+    impl Vars for Map {
+        fn var(&self, name: &str) -> Option<String> {
+            self.0.get(name).map(ToString::to_string)
+        }
+    }
+    let none = Settings::read(&Map(HashMap::new()), 3).unwrap();
+    assert_eq!(none.allowance, build::Allowance::DEFAULT);
+    let said =
+        HashMap::from([("BUILD_WRITE_BYTES", "1000"), ("TENANT_WRITE_BYTES", "5000"), ("TENANT_WRITE_WINDOW", "3600")]);
+    let set = Settings::read(&Map(said), 3).unwrap();
+    assert_eq!(
+        set.allowance,
+        build::Allowance { build: 1000, tenant: 5000, window: std::time::Duration::from_hours(1) }
+    );
+    let words = Settings::read(&Map(HashMap::from([("BUILD_WRITE_BYTES", "lots")])), 3);
+    assert!(matches!(words, Err(Unset::Number { name: "BUILD_WRITE_BYTES", .. })), "{words:?}");
+    let zero = Settings::read(&Map(HashMap::from([("TENANT_WRITE_BYTES", "0")])), 3);
+    assert!(matches!(zero, Err(Unset::Allowance(_))), "{zero:?}");
+    let long = Settings::read(&Map(HashMap::from([("TENANT_WRITE_WINDOW", "99999999")])), 3);
+    assert!(matches!(long, Err(Unset::Allowance(_))), "{long:?}");
+}

@@ -4,7 +4,7 @@
 use blob::Tenant;
 use build::BuildId;
 
-use crate::Host;
+use crate::{Host, Repo};
 
 /// What a container is started with. The builder holds no credential and no bucket name: the
 /// hosts below are answered by the egress handler of the Worker, which holds both, and the
@@ -17,8 +17,12 @@ pub struct Spec {
     pub tenant: Tenant,
     /// The name the builder reaches the blob gateway at.
     pub gateway: Host,
-    /// The forge hosts the handler forwards, attaching their credential.
+    /// The forge hosts the handler forwards, attaching their credential: the host of `repo`, when
+    /// the operator lists it, and no other.
     pub forges: Vec<Host>,
+    /// The one repository the build reads, when its source is a git repository. The handler
+    /// forwards the two requests of a fetch of it and refuses every other path (decision 0372).
+    pub repo: Option<Repo>,
 }
 
 /// An answer that arrives in chunks.

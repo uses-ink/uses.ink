@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use model::Hash;
 
+use crate::RepoError;
 use crate::lines::TooLong;
 use crate::wire::{Unframed, Unsupported};
 
@@ -15,6 +16,8 @@ use crate::wire::{Unframed, Unsupported};
 pub enum Error<C, B> {
     /// The request names a source a container cannot read.
     Unsupported(Unsupported),
+    /// The source's repository is not one a build may read.
+    Repo(RepoError),
     /// The job could not be written.
     Job(serde_json::Error),
     /// The container did not start.
@@ -91,6 +94,7 @@ impl<C, B> fmt::Display for Error<C, B> {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported(_) => out.write_str("a container cannot read this source"),
+            Self::Repo(_) => out.write_str("the source's repository is not one a build may read"),
             Self::Job(_) => out.write_str("the job could not be written"),
             Self::Start(_) => out.write_str("the container did not start"),
             Self::Post(_) => out.write_str("the job did not reach the builder"),
@@ -119,6 +123,7 @@ impl<C: std::error::Error + 'static, B: std::error::Error + 'static> std::error:
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Unsupported(source) => Some(source),
+            Self::Repo(source) => Some(source),
             Self::Job(source) => Some(source),
             Self::Start(source) | Self::Post(source) | Self::Read(source) | Self::Stop { source } => Some(source),
             Self::Stuck { first, .. } => Some(first.as_ref()),

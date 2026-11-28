@@ -1,6 +1,6 @@
 //! A builder whose events are in the live log as they happen.
 
-use build::{Build, Event, Events, Outcome, Request};
+use build::{Build, BuildId, Event, Events, Outcome, Request};
 use clock::Clock;
 
 use super::Building;
@@ -20,14 +20,19 @@ impl<'a, B, K> Streamed<'a, B, K> {
     }
 }
 
-/// Two sinks, one event each.
+/// Two sinks, one event each. What the egress handler told of the build is put in the kept sink
+/// before the next event of the builder, so it is in the settled log, before its last event.
 struct Tee<'a, L, E> {
     live: L,
     kept: &'a mut E,
+    told: (&'a Building, BuildId),
 }
 
 impl<L: Events, E: Events> Events for Tee<'_, L, E> {
     fn event(&mut self, event: Event) {
+        for noted in self.told.0.noted(self.told.1) {
+            self.kept.event(noted);
+        }
         self.live.event(event.clone());
         self.kept.event(event);
     }
@@ -37,7 +42,8 @@ impl<B: Build, K: Clock> Build for Streamed<'_, B, K> {
     type Error = B::Error;
 
     async fn run(&self, request: &Request, events: &mut impl Events) -> Result<Outcome, build::Error<B::Error>> {
-        let mut tee = Tee { live: self.building.live(request.build, self.clock), kept: events };
+        let live = self.building.live(request.build, self.clock);
+        let mut tee = Tee { live, kept: events, told: (self.building, request.build) };
         self.inner.run(request, &mut tee).await
     }
 }

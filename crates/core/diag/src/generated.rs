@@ -458,6 +458,12 @@ impl Message<'_> {
             Problem::WorkerBuildPending { reason, .. } => {
                 write!(out, "the hosted Worker does not build this yet: {reason}")
             }
+            Problem::BuildEgressRefused { reason, .. } => {
+                write!(
+                    out,
+                    "the builder asked a forge for something other than a fetch of its own repository: {reason}"
+                )
+            }
             Problem::WorkerVariablesUnusable => {
                 write!(out, "a variable of the Worker is missing or not usable")
             }
@@ -914,6 +920,7 @@ impl Fix<'_> {
             Problem::HookSignatureInvalid => true,
             Problem::WorkerRoutePending { .. } => true,
             Problem::WorkerBuildPending { .. } => true,
+            Problem::BuildEgressRefused { .. } => true,
             Problem::WorkerVariablesUnusable => true,
             Problem::WorkerBindingMissing => true,
             Problem::WorkerLimitsUnusable => true,
@@ -1465,6 +1472,12 @@ impl Fix<'_> {
                 write!(
                     out,
                     "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)"
+                )
+            }
+            Problem::BuildEgressRefused { .. } => {
+                write!(
+                    out,
+                    "a build may only fetch its own repository: `GET <repo>/info/refs?service=git-upload-pack` and `POST <repo>/git-upload-pack` on its host"
                 )
             }
             Problem::WorkerVariablesUnusable => {

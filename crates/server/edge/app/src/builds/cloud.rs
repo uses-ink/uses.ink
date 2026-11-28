@@ -59,6 +59,9 @@ impl Cloud<'_> {
         set("gateway", spec.gateway.as_str().into())?;
         let forges: Array = spec.forges.iter().map(|host| JsValue::from_str(host.as_str())).collect();
         set("forges", forges.into())?;
+        if let Some(repo) = &spec.repo {
+            set("repo", repo.to_string().into())?;
+        }
         let options = Object::new();
         Reflect::set(&options, &"props".into(), &props)?;
         // not `default.call1(..)`: on an RPC stub `.call` is a remote method name

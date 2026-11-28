@@ -1072,6 +1072,13 @@ fields = { reason = "text" }
 message = "the hosted Worker does not build this yet: {reason}"
 fix = "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)"
 
+[diagnostic."build.egress.refused"]
+severity = "error"
+fault = "ours"
+fields = { reason = "text" }
+message = "the builder asked a forge for something other than a fetch of its own repository: {reason}"
+fix = "a build may only fetch its own repository: `GET <repo>/info/refs?service=git-upload-pack` and `POST <repo>/git-upload-pack` on its host"
+
 [diagnostic."worker.variables.unusable"]
 severity = "error"
 fault = "operator"

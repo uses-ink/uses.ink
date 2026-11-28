@@ -9,11 +9,11 @@ use clock::{Clock, Slept};
 use futures_util::future::{Either, select};
 use model::{Bytes, Hash, Manifest};
 
-use crate::Host;
 use crate::containers::{Body, Containers, Spec};
 use crate::error::Error;
 use crate::lines::Lines;
 use crate::wire::{Done, Frame, Job};
+use crate::{Host, Repo};
 
 /// What bounds one container build, each a setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +38,8 @@ pub struct Settings {
     pub limits: Limits,
     /// The name the builder reaches the blob gateway at.
     pub gateway: Host,
-    /// The forge hosts the egress handler forwards for a git source.
+    /// The forge hosts that may be reached with the operator's credential: a build reaches the host
+    /// of its own repository when it is listed here, and no other.
     pub forges: Vec<Host>,
 }
 
@@ -128,14 +129,25 @@ impl<C: Containers, K: Clock, B: Blob> Container<C, K, B> {
         Ok(Built { manifest: parsed, bytes: Bytes(total) })
     }
 
+    /// The repository the build reads, when its source is a git repository.
+    fn repo(source: &build::Source) -> Result<Option<Repo>, Error<C::Error, B::Error>> {
+        match source {
+            build::Source::Git { url, .. } => url.to_string().parse().map(Some).map_err(Error::Repo),
+            _ => Ok(None),
+        }
+    }
+
     /// Everything of a build but its first and last event.
     async fn attempt(&self, request: &Request, events: &mut impl Events) -> Result<Outcome, Error<C::Error, B::Error>> {
         let job = Job::of(request).map_err(Error::Unsupported)?;
+        let repo = Self::repo(&request.source)?;
+        let forges = repo.iter().map(Repo::host).filter(|host| self.settings.forges.contains(host)).cloned().collect();
         let spec = Spec {
             build: request.build,
             tenant: request.tenant.clone(),
             gateway: self.settings.gateway.clone(),
-            forges: self.settings.forges.clone(),
+            forges,
+            repo,
         };
         self.containers.start(&spec).await.map_err(Error::Start)?;
         let body = serde_json::to_vec(&job).map_err(Error::Job)?;

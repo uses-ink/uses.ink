@@ -5,16 +5,25 @@
 //! build object) can set them, so a public request cannot. Two kinds of name are answered. The
 //! gateway name is the blob store of the build's tenant, served by [`build_container::Gateway`]
 //! over R2: the builder never holds R2 credentials, and the tenant is in the props, not in
-//! anything it sends. A forge name is forwarded with the token of the Worker's secret
-//! `FORGE_TOKEN` added, so the builder never holds a forge credential either. Any other name is
-//! refused with `403`.
+//! anything it sends. A forge name is the build's own repository (decision 0372): the two requests
+//! of a git fetch of it are forwarded with the token of the Worker's secret `FORGE_TOKEN` added,
+//! so the builder never holds a forge credential either, and every other path, host and method is
+//! refused with `403` and the code `build.egress.refused`, which is in the build's log. Any other
+//! name is refused with `403`.
 
 use blob::Tenant;
 use blob_r2::R2;
-use build_container::{Call, Gateway, GatewayLimits, Refusal, Reply};
+use build::{BuildId, Meter, Over};
+use build_container::{
+    Answered, Ask, Call, Credential, Forge, Forwarded, Forwarding, Gateway, GatewayLimits, Refusal, Refused, Reply,
+    Repo, Upstream,
+};
 use futures_util::StreamExt as _;
 use serde::Deserialize;
-use worker::{Context, Env, Fetch, Method, Request, Response, Result};
+use worker::js_sys::Uint8Array;
+use worker::{Context, Env, Fetch, Headers, Method, Request, RequestInit, RequestRedirect, Response, Result};
+
+use super::{Note, Stack};
 
 /// The props the build object puts on the handler.
 #[derive(Debug, Deserialize)]
@@ -25,6 +34,35 @@ pub(crate) struct Egress {
     tenant: String,
     gateway: String,
     forges: Vec<String>,
+    /// The one repository the build reads, as `https://host/owner/name`.
+    #[serde(default)]
+    repo: Option<String>,
+}
+
+/// The way to a forge from a Worker: a `fetch` that follows no redirect.
+struct Fetched;
+
+impl Upstream for Fetched {
+    type Reply = Response;
+    type Error = worker::Error;
+
+    async fn send(&self, forwarded: Forwarded) -> Result<Answered<Response>> {
+        let headers = Headers::new();
+        for (name, value) in &forwarded.headers {
+            headers.set(name, value)?;
+        }
+        if let Some(credential) = &forwarded.bearer {
+            headers.set("authorization", &credential.bearer())?;
+        }
+        let method = if forwarded.method == "GET" { Method::Get } else { Method::Post };
+        let mut init = RequestInit::new();
+        init.with_method(method).with_headers(headers).with_redirect(RequestRedirect::Manual);
+        if !forwarded.body.is_empty() {
+            init.with_body(Some(Uint8Array::from(forwarded.body.as_slice()).into()));
+        }
+        let response = Fetch::Request(Request::new_with_init(&forwarded.url, &init)?).send().await?;
+        Ok(Answered { status: response.status_code(), reply: response })
+    }
 }
 
 impl Egress {
@@ -49,7 +87,7 @@ impl Egress {
             return self.blobs((request.method().as_ref(), url.path(), body), env).await;
         }
         if self.forges.contains(&host) {
-            return Self::forge(request, env).await;
+            return self.forge(request, env).await;
         }
         Response::error(format!("egress to {host} is not allowed for build {}\n", self.build), 403)
     }
@@ -105,14 +143,50 @@ impl Egress {
         Response::error(refusal.to_string(), refusal.status())
     }
 
-    async fn forge(mut request: Request, env: &Env) -> Result<Response> {
-        let Ok(token) = env.secret("FORGE_TOKEN") else {
-            return Response::error("no credential is set for forge hosts: the secret FORGE_TOKEN is missing", 403);
+    /// A request to a forge name: forwarded when it is a fetch of the build's repository.
+    async fn forge(&self, mut request: Request, env: &Env) -> Result<Response> {
+        let url = request.url()?;
+        let headers: Vec<(String, String)> = request.headers().entries().collect();
+        let method = request.method().to_string();
+        let Some(body) = Self::bounded(&mut request, GatewayLimits::DEFAULT.blob).await? else {
+            return Response::error("the request is over the limit", 413);
         };
-        if !matches!(request.method(), Method::Get | Method::Head) {
-            return Response::error("a forge is read, never written, from a build", 403);
+        let ask = Ask {
+            method: &method,
+            host: url.host_str().unwrap_or_default(),
+            port: url.port(),
+            userinfo: !url.username().is_empty() || url.password().is_some(),
+            path: url.path(),
+            query: url.query(),
+            headers: &headers,
+        };
+        let Some(repo) = self.repo.as_deref().and_then(|text| text.parse::<Repo>().ok()) else {
+            return self.barred(&Refused::Unscoped, env).await;
+        };
+        // a Worker without the secret asks the forge as the public does
+        let credential = env.secret("FORGE_TOKEN").ok().map(|token| Credential::new(token.to_string()));
+        match Forge::new(repo, credential, Fetched).forward(&ask, body).await {
+            Ok(response) => Ok(response),
+            Err(Forwarding::Refused(refused)) => self.barred(&refused, env).await,
+            Err(error) => {
+                worker::console_error!(
+                    "egress build={}: {error}: {:?}",
+                    self.build,
+                    std::error::Error::source(&error).map(ToString::to_string)
+                );
+                Response::error("the forge did not answer", 502)
+            }
         }
-        request.headers_mut()?.set("authorization", &format!("Bearer {token}"))?;
-        Fetch::Request(request).send().await
+    }
+
+    /// The answer to a request the handler refuses, and the event in the build's log.
+    async fn barred(&self, refused: &Refused, env: &Env) -> Result<Response> {
+        worker::console_error!("egress build={}: {refused}", self.build);
+        if let Ok(build) = self.build.parse::<BuildId>() {
+            Note::new(Refused::TAG, refused.fields()).tell(env, build).await;
+        }
+        let headers = Headers::new();
+        headers.set("content-type", "application/json")?;
+        Ok(Response::from_bytes(refused.body())?.with_status(Refused::STATUS).with_headers(headers))
     }
 }

@@ -55,8 +55,11 @@ Run them from `crates/server/edge/app` unless a step says the root.
 6. **The sealing key.** `openssl rand -hex 32 | wrangler secret put SEALING_KEY`. A lost key makes
    every sealed credential unreadable: keep a copy where the owner keeps the others.
 7. **The forge token (optional).** `wrangler secret put FORGE_TOKEN`: a read-only token for the
-   forge hosts a build may fetch from. Without it a build of a private repository is refused by the
-   egress handler with `403` and a line that names the secret.
+   forge hosts a build may fetch from. The egress handler attaches it only to the two requests of a
+   git fetch of the build's own repository (decision 0372); every other request to a forge is
+   refused with `403` and `build.egress.refused`, a line in the Worker's log and an event in the
+   build's log. Without the secret the same two requests are sent with no credential, so a public
+   repository builds and a private one is refused by the forge.
 8. **The operator.** `ink login --data <folder> --label <name>` on the machine that will operate
    the product; paste the public line it adds to `<folder>/operator-keys` into `OPERATOR_KEYS` in
    `[vars]`. Set `ORIGIN` and `API_HOST` to the product's hosts.
@@ -97,7 +100,8 @@ has one line in `wrangler tail` that names it.
 ## 4. Limits worth knowing
 
 - A git source needs a `Remote` in the image that fetches through the forge hosts, which the
-  handler forwards but the image does not yet use: a git job answers `failed` with the reason.
+  handler forwards (its own repository only, 0372) but the image does not yet use, and no forge
+  host is listed for the handler yet: a git job answers `failed` with the reason.
   Bundles (`ink push`) build today.
 - A build held back because its handle is busy is released to the queue with its attempt count, and
   each hand-out counts: a build that waits behind a long one can run out of its three attempts.

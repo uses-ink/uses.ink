@@ -935,6 +935,12 @@ pub enum Problem {
         /// Why, as the part that refused it says.
         reason: String,
     },
+    /// `build.egress.refused`: the builder asked a forge for something other than a fetch of its own repository: {reason}
+    #[serde(rename = "build.egress.refused")]
+    BuildEgressRefused {
+        /// Why, as the part that refused it says.
+        reason: String,
+    },
     /// `worker.variables.unusable`: a variable of the Worker is missing or not usable
     #[serde(rename = "worker.variables.unusable")]
     WorkerVariablesUnusable,
@@ -1300,6 +1306,7 @@ impl Problem {
         "hook.signature.invalid",
         "worker.route.pending",
         "worker.build.pending",
+        "build.egress.refused",
         "worker.variables.unusable",
         "worker.binding.missing",
         "worker.limits.unusable",
@@ -1496,6 +1503,7 @@ impl Problem {
             Self::HookSignatureInvalid => "hook.signature.invalid",
             Self::WorkerRoutePending { .. } => "worker.route.pending",
             Self::WorkerBuildPending { .. } => "worker.build.pending",
+            Self::BuildEgressRefused { .. } => "build.egress.refused",
             Self::WorkerVariablesUnusable => "worker.variables.unusable",
             Self::WorkerBindingMissing => "worker.binding.missing",
             Self::WorkerLimitsUnusable => "worker.limits.unusable",
@@ -1693,6 +1701,7 @@ impl Problem {
             Self::HookSignatureInvalid => Severity::Error,
             Self::WorkerRoutePending { .. } => Severity::Error,
             Self::WorkerBuildPending { .. } => Severity::Error,
+            Self::BuildEgressRefused { .. } => Severity::Error,
             Self::WorkerVariablesUnusable => Severity::Error,
             Self::WorkerBindingMissing => Severity::Error,
             Self::WorkerLimitsUnusable => Severity::Error,
@@ -1890,6 +1899,7 @@ impl Problem {
             Self::HookSignatureInvalid => Fault::Source,
             Self::WorkerRoutePending { .. } => Fault::Operator,
             Self::WorkerBuildPending { .. } => Fault::Operator,
+            Self::BuildEgressRefused { .. } => Fault::Ours,
             Self::WorkerVariablesUnusable => Fault::Operator,
             Self::WorkerBindingMissing => Fault::Operator,
             Self::WorkerLimitsUnusable => Fault::Operator,
@@ -2668,6 +2678,9 @@ impl From<&Problem> for Coded {
             Problem::WorkerBuildPending { reason, .. } => {
                 Coded::new("worker.build.pending", vec![Field::from(reason.clone())])
             }
+            Problem::BuildEgressRefused { reason, .. } => {
+                Coded::new("build.egress.refused", vec![Field::from(reason.clone())])
+            }
             Problem::WorkerVariablesUnusable => Coded::new("worker.variables.unusable", vec![]),
             Problem::WorkerBindingMissing => Coded::new("worker.binding.missing", vec![]),
             Problem::WorkerLimitsUnusable => Coded::new("worker.limits.unusable", vec![]),
@@ -2925,6 +2938,7 @@ impl TryFrom<Coded> for Problem {
             "hook.signature.invalid" => Self::HookSignatureInvalid,
             "worker.route.pending" => Self::WorkerRoutePending { reason: fields.next()? },
             "worker.build.pending" => Self::WorkerBuildPending { reason: fields.next()? },
+            "build.egress.refused" => Self::BuildEgressRefused { reason: fields.next()? },
             "worker.variables.unusable" => Self::WorkerVariablesUnusable,
             "worker.binding.missing" => Self::WorkerBindingMissing,
             "worker.limits.unusable" => Self::WorkerLimitsUnusable,

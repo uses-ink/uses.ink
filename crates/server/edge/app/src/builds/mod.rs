@@ -6,6 +6,7 @@
 mod cloud;
 mod egress;
 mod failure;
+mod note;
 mod object;
 mod route;
 mod stack;
@@ -14,6 +15,7 @@ mod unbuilt;
 
 pub(crate) use egress::Egress;
 pub(crate) use failure::Failure;
+pub(crate) use note::Note;
 pub use object::BuildObject;
 pub(crate) use route::Live;
 pub(crate) use stack::Stack;

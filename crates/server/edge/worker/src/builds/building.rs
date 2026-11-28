@@ -12,17 +12,19 @@ use super::{Begin, Log, Taken};
 #[derive(Debug)]
 pub struct Building {
     machine: Mutex<Machine>,
+    /// What the egress handler told, for the settled log: the live log has it already.
+    notes: Mutex<Vec<(BuildId, Event)>>,
 }
 
 impl Building {
     /// A fresh object.
     pub fn new(limits: Limits) -> Self {
-        Self { machine: Mutex::new(Machine::new(limits)) }
+        Self { machine: Mutex::new(Machine::new(limits)), notes: Mutex::new(Vec::new()) }
     }
 
     /// An object rebuilt from the row it stored.
     pub fn restore(limits: Limits, row: Row) -> Self {
-        Self { machine: Mutex::new(Machine::restore(limits, row)) }
+        Self { machine: Mutex::new(Machine::restore(limits, row)), notes: Mutex::new(Vec::new()) }
     }
 
     fn machine(&self) -> MutexGuard<'_, Machine> {
@@ -42,6 +44,22 @@ impl Building {
     /// Takes a delivery, or says why not.
     pub fn begin(&self, begin: Begin, now: Time) -> Taken {
         self.machine().start(Start { build: begin.build, attempt: begin.attempt, now }).into()
+    }
+
+    /// Puts `event` in the live log of `build` now, and keeps it for the settled log (decision
+    /// 0372): the egress handler runs apart from the build, so what it refuses or cuts off is told
+    /// here, and [`Building::noted`] hands it to the sink the settled log is written from.
+    pub fn note(&self, build: BuildId, event: Event, now: Time) {
+        let _unheard = self.machine().emit(build, event.clone(), now);
+        self.notes.lock().unwrap_or_else(PoisonError::into_inner).push((build, event));
+    }
+
+    /// The events told of `build` since they were last taken, oldest first.
+    pub fn noted(&self, build: BuildId) -> Vec<Event> {
+        let mut notes = self.notes.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mine, rest) = std::mem::take(&mut *notes).into_iter().partition(|(noted, _)| *noted == build);
+        *notes = rest;
+        mine.into_iter().map(|(_, event)| event).collect()
     }
 
     /// A sink for the events of `build`, each timed by `clock`.

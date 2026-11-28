@@ -19,6 +19,7 @@ mod error;
 mod gateway;
 mod host;
 mod lines;
+mod reach;
 mod via;
 pub mod wire;
 
@@ -28,4 +29,5 @@ pub use error::Error;
 pub use gateway::{Call, Gateway, Limits as GatewayLimits, Refusal, Reply};
 pub use host::{Host, HostError};
 pub use lines::{Lines, TooLong};
+pub use reach::{Answered, Ask, Credential, Forge, Forwarded, Forwarding, Refused, Repo, RepoError, Smart, Upstream};
 pub use via::{Gap, Held, Transport, Via};

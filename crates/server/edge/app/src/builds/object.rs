@@ -30,9 +30,9 @@ use queue::{Delivery, MessageId};
 use serde::{Deserialize, Serialize};
 use worker::{Env, Request, Response, Result, State, durable_object};
 
-use super::Stack;
 use super::cloud::Cloud;
 use super::unbuilt::Unbuilt;
+use super::{Note, Stack};
 
 /// The key of the machine's row in the object's storage.
 const ROW: &str = "row";
@@ -177,6 +177,17 @@ impl BuildObject {
         Response::from_json(&serde_json::json!({ "cancel": word }))
     }
 
+    /// `POST /note?build=`: an event the egress handler tells, for the log of the build.
+    async fn note(&self, mut req: Request, asked: &Asked, stack: &Stack) -> Result<Response> {
+        let build = asked.build()?;
+        let note: Note = req.json().await?;
+        let event = note.event().map_err(|error| worker::Error::RustError(format!("the note's tag: {error}")))?;
+        let building = self.building(stack).await?;
+        building.note(build, event, Self::time(stack));
+        self.keep(&building, stack).await?;
+        Ok(Response::empty()?.with_status(204))
+    }
+
     /// Works `delivery` with the builder that runs in this object's container.
     async fn contained(
         &self,
@@ -260,6 +271,7 @@ impl worker::DurableObject for BuildObject {
             (worker::Method::Post, "/start") => self.start(req, &stack).await,
             (worker::Method::Get, "/log") => self.log(&asked, &stack).await,
             (worker::Method::Post, "/cancel") => self.cancel(&asked, &stack).await,
+            (worker::Method::Post, "/note") => self.note(req, &asked, &stack).await,
             (worker::Method::Get, "/row") => {
                 let building = self.building(&stack).await?;
                 Response::from_json(&building.row())
