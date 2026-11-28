@@ -154,6 +154,7 @@ class Page {
       throw new Error(`${this.shot.url} answered ${response.status()}, not ${wanted}`);
     }
     await this.page.evaluate(() => document.fonts.ready);
+    if (this.shot.settle > 0) await this.page.waitForTimeout(this.shot.settle);
   }
 
   /** What the page measures: fonts, overflow, the widest element past the viewport. */
@@ -187,6 +188,110 @@ class Page {
     mkdirSync(plan.out, { recursive: true });
     writeFileSync(join(plan.out, `${this.name}.png`), picture.bytes);
     Picture.print(`${this.name}.png`, picture);
+  }
+
+  /** The page's own element, found by a selector, or an error that names it. */
+  async find(selector) {
+    const found = this.page.locator(selector).first();
+    if ((await found.count()) === 0) throw new Error(`nothing on ${this.shot.url} matches ${selector}`);
+    await found.scrollIntoViewIfNeeded();
+    return found;
+  }
+
+  /** Puts the element in the state: pointed at, pressed or reached by the keyboard. */
+  async act(found, state) {
+    const box = await found.boundingBox();
+    if (box === null) throw new Error(`${state.selector} has no box to ${state.act}`);
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await this.page.mouse.move(0, 0);
+    if (state.act === "hover") await this.page.mouse.move(x, y, { steps: 4 });
+    if (state.act === "press") {
+      await this.page.mouse.move(x, y, { steps: 4 });
+      await this.page.mouse.down();
+    }
+    if (state.act === "focus") {
+      // one Tab first, so the browser takes the focus as the keyboard's and draws its ring
+      await this.page.evaluate(() => document.activeElement?.blur());
+      await this.page.keyboard.press("Tab");
+      await found.focus();
+      if (!(await found.evaluate((el) => el === document.activeElement && el.matches(":focus-visible")))) {
+        throw new Error(`${state.selector} did not take a visible focus`);
+      }
+    }
+  }
+
+  /** A close picture of every element of the shot in its state, with motion on. */
+  async look() {
+    if ((this.shot.states ?? []).length === 0) return;
+    await this.page.emulateMedia({ reducedMotion: "no-preference" });
+    for (const state of this.shot.states) {
+      const name = `${this.name}-${state.name}`;
+      try {
+        const found = await this.find(state.selector);
+        await this.act(found, state);
+        await this.page.waitForTimeout(state.wait);
+        const box = await found.boundingBox();
+        const margin = 28;
+        const clip = {
+          x: Math.max(0, box.x - margin),
+          y: Math.max(0, box.y - margin),
+          width: Math.min(box.width + margin * 2, this.width),
+          height: box.height + margin * 2,
+        };
+        await Page.save(name, await this.page.screenshot({ clip, type: "png" }));
+      } catch (error) {
+        failed += 1;
+        say(`${name} FAILED: ${error.stack ?? error}`);
+      } finally {
+        // released away from the element, so a pressed link or button is not clicked
+        await this.page.mouse.move(0, 0).catch(() => {});
+        await this.page.mouse.up().catch(() => {});
+      }
+    }
+  }
+
+  /** Prints and keeps one picture. */
+  static async save(name, png) {
+    const picture = Picture.pack(png);
+    say(`${name}: ${picture.width}x${picture.height}, ${picture.bytes.length} bytes in ${picture.colours} colours`);
+    mkdirSync(plan.out, { recursive: true });
+    writeFileSync(join(plan.out, `${name}.png`), picture.bytes);
+    Picture.print(`${name}.png`, picture);
+  }
+
+  /** The page as it loads, with motion on: the screen at each moment after the load. A screenshot
+   * of a page that is drawing itself takes seconds, so the browser streams its frames instead
+   * (the screencast of the DevTools protocol) and each moment takes the last frame at or before it. */
+  async play() {
+    if ((this.shot.motion ?? []).length === 0) return;
+    const context = await this.browser.newContext({
+      viewport: { width: this.width, height: 900 },
+      deviceScaleFactor: 1,
+      reducedMotion: "no-preference",
+    });
+    try {
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      const frames = [];
+      cdp.on("Page.screencastFrame", (frame) => {
+        frames.push({ at: frame.metadata.timestamp * 1000, data: frame.data });
+        cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
+      });
+      await cdp.send("Page.startScreencast", { format: "png", maxWidth: this.width, maxHeight: 900, everyNthFrame: 1 });
+      await page.goto(this.shot.url, { waitUntil: "load" });
+      const loaded = Date.now();
+      await page.waitForTimeout(Math.max(...this.shot.motion) + 800);
+      await cdp.send("Page.stopScreencast");
+      if (frames.length === 0) throw new Error(`the screencast of ${this.shot.url} made no frame`);
+      for (const moment of this.shot.motion) {
+        const before = frames.filter((frame) => frame.at <= loaded + moment);
+        const frame = before.at(-1) ?? frames[0];
+        say(`${this.name}: moment ${moment} ms is the frame at ${Math.round(frame.at - loaded)} ms (${frames.length} frames in all)`);
+        await Page.save(`${this.name}-t${String(moment).padStart(4, "0")}`, Buffer.from(frame.data, "base64"));
+      }
+    } finally {
+      await context.close();
+    }
   }
 
   async close() {
@@ -231,6 +336,8 @@ if (plan.probe) {
         await page.open();
         await page.measure();
         await page.take();
+        await page.look();
+        await page.play();
       } catch (error) {
         failed += 1;
         say(`${page.name} FAILED: ${error.stack ?? error}`);

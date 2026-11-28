@@ -10,7 +10,7 @@ use super::fault::Fault;
 use super::flags::Flags;
 use super::host::Host;
 use super::live::Served;
-use super::plan::Shot;
+use super::plan::{Looks, Shot};
 use super::session::Session;
 use crate::error::Error;
 use crate::report::Report;
@@ -75,12 +75,20 @@ impl Folder {
     /// The pages it has pictures of.
     pub(super) fn shots(self, root: &Path) -> Result<Vec<Shot>, Fault> {
         let url = |route: &str| format!("http://{}{route}", self.address());
-        let shot = |name: String, route: &str| Shot { name, url: url(route), login: None, status: 200 };
+        let shot = |name: String, route: &str| Shot::at(name, url(route));
         if self.name == "landing" {
-            return Ok(vec![shot("landing".to_owned(), "/")]);
+            return Ok(vec![
+                shot("landing".to_owned(), "/").settled(Looks::DRAWN).seen(&Looks::LANDING).moving(&Looks::MOMENTS),
+            ]);
         }
-        let mut shots: Vec<Shot> = Self::DOCS.iter().map(|(name, route)| shot(format!("docs-{name}"), route)).collect();
-        shots.push(shot(format!("docs-{}", Self::DECISION), &Self::decision(root)?));
+        let mut shots: Vec<Shot> = Self::DOCS
+            .iter()
+            .map(|(name, route)| {
+                let page = shot(format!("docs-{name}"), route);
+                if *name == "home" { page.seen(&Looks::HOME) } else { page }
+            })
+            .collect();
+        shots.push(shot(format!("docs-{}", Self::DECISION), &Self::decision(root)?).seen(&Looks::POST));
         Ok(shots)
     }
 

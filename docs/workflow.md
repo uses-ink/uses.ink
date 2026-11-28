@@ -218,6 +218,13 @@ farm wait <id>
 | `probe` | nothing: whether a browser starts here, and which |
 | `lock` | nothing: prints `tools/shoot/package-lock.json` between markers, to be committed |
 
+A page can also be taken close up (decision 0290). The elements and states are the lists of
+`tools/xtask/src/shoot/look.rs`: each is a CSS selector, an act (`hover`, `press` with the pointer held down and released away
+from the element so nothing is clicked, or `focus` reached by the keyboard so the ring shows) and a wait in milliseconds, and
+makes `<page>-<width>-<name>.png`, the element with 28 px round it, taken with motion on. A selector that matches nothing is
+an error that names it. The landing is also taken at moments after its load (`<page>-<width>-t<ms>.png`), as frames of the
+browser's screencast, so a page that draws itself in is seen mid-stroke; the log says which frame each moment is.
+
 `--width` takes up to eight widths (default `1440,390`). The PNGs are written under `target/shots/` on the
 host and printed into the farm's log as base64 between `=====SHOT <name> <bytes> <width>x<height>=====` and
 `=====END <name>=====` lines, since the log is the only way back; a page taller than 9000 pixels is cut there.

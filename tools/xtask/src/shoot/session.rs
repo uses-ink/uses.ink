@@ -8,7 +8,7 @@ use super::fault::Fault;
 use super::flags::Flags;
 use super::host::Host;
 use super::live::{Planted, Rig, Served, Servers};
-use super::plan::{Login, Plan, Setting, Shot, Static};
+use super::plan::{Login, Looks, Plan, Setting, Shot, Static};
 use super::target::{Folder, Target};
 use crate::report::{Line, Report};
 
@@ -120,18 +120,16 @@ impl Session {
     fn views(planted: &Planted) -> (Vec<Shot>, Vec<Login>) {
         let base = format!("http://api.localhost:{}", Self::DASH);
         let shot = |name: &str, route: &str, login: Option<&str>| Shot {
-            name: format!("dash-{name}"),
-            url: format!("{base}{route}"),
             login: login.map(str::to_owned),
-            status: 200,
+            ..Shot::at(format!("dash-{name}"), format!("{base}{route}"))
         };
         let shots = vec![
             shot("signin", "/signin", None),
             Shot { status: 401, ..shot("error-401", "/account", None) },
-            shot("site", "/diary", Some("owner")),
+            shot("site", "/diary", Some("owner")).seen(&Looks::SITE),
             shot("understood", "/diary/understood", Some("owner")),
-            shot("deploys", "/diary/deploys", Some("owner")),
-            shot("settings", "/diary/settings", Some("owner")),
+            shot("deploys", "/diary/deploys", Some("owner")).seen(&Looks::DEPLOYS),
+            shot("settings", "/diary/settings", Some("owner")).seen(&Looks::SETTINGS),
             shot("account", "/account", Some("owner")),
             shot("approve", &planted.approve, Some("owner")),
             Shot { status: 404, ..shot("error-404", "/nobody-here", Some("owner")) },
@@ -191,12 +189,8 @@ impl Session {
             return Err(Fault::Mock { path: from });
         }
         let port = Self::MOCK;
-        let page = |name: &str, route: &str| Shot {
-            name: format!("mock-{name}"),
-            url: format!("http://127.0.0.1:{port}/{route}"),
-            login: None,
-            status: 200,
-        };
+        let page =
+            |name: &str, route: &str| Shot::at(format!("mock-{name}"), format!("http://127.0.0.1:{port}/{route}"));
         let shots =
             vec![page("landing", "index.html"), page("reader", "reader/index.html"), page("post", "reader/post.html")];
         self.finish(report, shots, Some(Static { root: from, port }))
