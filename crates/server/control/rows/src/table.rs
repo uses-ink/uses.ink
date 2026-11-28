@@ -390,6 +390,20 @@ pub enum Doomed {
     Since,
 }
 
+/// `gateway_write`: a blob a build wrote through the blob gateway, with the build and the site
+/// whose tenant it was written under, the size and the time (decision 0373). A sum over these rows
+/// is what a build and a tenant have written.
+#[derive(Clone, Copy, Debug, IdenStatic)]
+#[iden = "gateway_write"]
+pub enum Gateway {
+    Table,
+    BuildId,
+    SiteId,
+    Blob,
+    Bytes,
+    At,
+}
+
 /// `pin`: the branch and commit a preview build reads (decision 0101's neighbour, 0091): a row
 /// for each build of a branch, and none for a build of the site's own source.
 #[derive(Clone, Copy, Debug, IdenStatic)]
@@ -524,6 +538,7 @@ pub enum Named {
     RepoSite,
     RepoOwned,
     MemberAccount,
+    GatewaySite,
 }
 
 /// The values a text column may hold, as a `CHECK`: the schema is built from the names the code

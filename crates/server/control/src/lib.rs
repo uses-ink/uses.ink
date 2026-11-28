@@ -44,6 +44,7 @@ mod removal;
 mod repo;
 mod schema;
 mod site;
+mod writes;
 
 pub use control_keys as keys;
 pub use control_rows::table;
@@ -97,3 +98,4 @@ pub use repo::{Bound, NewRepo, RepoClaim};
 pub use schema::Schema;
 pub use signin::SignIn;
 pub use site::{New as NewSite, Site, State as SiteState};
+pub use writes::{Counted, Unwritable};

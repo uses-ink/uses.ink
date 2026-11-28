@@ -26,7 +26,7 @@ pub mod wire;
 pub use adapter::{Container, Limits, Settings};
 pub use containers::{Body, Containers, Spec};
 pub use error::Error;
-pub use gateway::{Call, Gateway, Limits as GatewayLimits, Refusal, Reply};
+pub use gateway::{Call, Free, Gate, Gateway, Limits as GatewayLimits, Refusal, Reply};
 pub use host::{Host, HostError};
 pub use lines::{Lines, TooLong};
 pub use reach::{Answered, Ask, Credential, Forge, Forwarded, Forwarding, Refused, Repo, RepoError, Smart, Upstream};

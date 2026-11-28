@@ -941,6 +941,12 @@ pub enum Problem {
         /// Why, as the part that refused it says.
         reason: String,
     },
+    /// `build.gateway.quota`: the build wrote past what it or its site may write through the blob gateway: {reason}
+    #[serde(rename = "build.gateway.quota")]
+    BuildGatewayQuota {
+        /// Why, as the part that refused it says.
+        reason: String,
+    },
     /// `worker.variables.unusable`: a variable of the Worker is missing or not usable
     #[serde(rename = "worker.variables.unusable")]
     WorkerVariablesUnusable,
@@ -1307,6 +1313,7 @@ impl Problem {
         "worker.route.pending",
         "worker.build.pending",
         "build.egress.refused",
+        "build.gateway.quota",
         "worker.variables.unusable",
         "worker.binding.missing",
         "worker.limits.unusable",
@@ -1504,6 +1511,7 @@ impl Problem {
             Self::WorkerRoutePending { .. } => "worker.route.pending",
             Self::WorkerBuildPending { .. } => "worker.build.pending",
             Self::BuildEgressRefused { .. } => "build.egress.refused",
+            Self::BuildGatewayQuota { .. } => "build.gateway.quota",
             Self::WorkerVariablesUnusable => "worker.variables.unusable",
             Self::WorkerBindingMissing => "worker.binding.missing",
             Self::WorkerLimitsUnusable => "worker.limits.unusable",
@@ -1702,6 +1710,7 @@ impl Problem {
             Self::WorkerRoutePending { .. } => Severity::Error,
             Self::WorkerBuildPending { .. } => Severity::Error,
             Self::BuildEgressRefused { .. } => Severity::Error,
+            Self::BuildGatewayQuota { .. } => Severity::Error,
             Self::WorkerVariablesUnusable => Severity::Error,
             Self::WorkerBindingMissing => Severity::Error,
             Self::WorkerLimitsUnusable => Severity::Error,
@@ -1900,6 +1909,7 @@ impl Problem {
             Self::WorkerRoutePending { .. } => Fault::Operator,
             Self::WorkerBuildPending { .. } => Fault::Operator,
             Self::BuildEgressRefused { .. } => Fault::Ours,
+            Self::BuildGatewayQuota { .. } => Fault::Source,
             Self::WorkerVariablesUnusable => Fault::Operator,
             Self::WorkerBindingMissing => Fault::Operator,
             Self::WorkerLimitsUnusable => Fault::Operator,
@@ -2681,6 +2691,9 @@ impl From<&Problem> for Coded {
             Problem::BuildEgressRefused { reason, .. } => {
                 Coded::new("build.egress.refused", vec![Field::from(reason.clone())])
             }
+            Problem::BuildGatewayQuota { reason, .. } => {
+                Coded::new("build.gateway.quota", vec![Field::from(reason.clone())])
+            }
             Problem::WorkerVariablesUnusable => Coded::new("worker.variables.unusable", vec![]),
             Problem::WorkerBindingMissing => Coded::new("worker.binding.missing", vec![]),
             Problem::WorkerLimitsUnusable => Coded::new("worker.limits.unusable", vec![]),
@@ -2939,6 +2952,7 @@ impl TryFrom<Coded> for Problem {
             "worker.route.pending" => Self::WorkerRoutePending { reason: fields.next()? },
             "worker.build.pending" => Self::WorkerBuildPending { reason: fields.next()? },
             "build.egress.refused" => Self::BuildEgressRefused { reason: fields.next()? },
+            "build.gateway.quota" => Self::BuildGatewayQuota { reason: fields.next()? },
             "worker.variables.unusable" => Self::WorkerVariablesUnusable,
             "worker.binding.missing" => Self::WorkerBindingMissing,
             "worker.limits.unusable" => Self::WorkerLimitsUnusable,

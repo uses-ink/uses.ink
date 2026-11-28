@@ -72,7 +72,7 @@ impl Egress {
     }
 
     /// Answers one request of the container.
-    pub(crate) async fn respond(&self, mut request: Request, env: &Env) -> Result<Response> {
+    pub(crate) async fn respond(&self, request: Request, env: &Env) -> Result<Response> {
         let url = request.url()?;
         let host = url.host_str().unwrap_or_default().to_owned();
         worker::console_log!("egress build={} {} {}", self.build, request.method(), host);
@@ -80,11 +80,7 @@ impl Egress {
             if url.query().is_some() {
                 return Response::error("the gateway takes no query", 404);
             }
-            let limit = GatewayLimits::DEFAULT.blob;
-            let Some(body) = Self::bounded(&mut request, limit).await? else {
-                return Response::error(format!("the blob is over the limit of {limit} bytes"), 413);
-            };
-            return self.blobs((request.method().as_ref(), url.path(), body), env).await;
+            return self.blobs(request, url.path(), env).await;
         }
         if self.forges.contains(&host) {
             return self.forge(request, env).await;
@@ -111,14 +107,20 @@ impl Egress {
         Ok(Some(body))
     }
 
-    async fn blobs(&self, (method, path, body): (&str, &str, Vec<u8>), env: &Env) -> Result<Response> {
+    /// A request to the gateway name: a PUT asks the write caps first, everything else is a read.
+    async fn blobs(&self, mut request: Request, path: &str, env: &Env) -> Result<Response> {
         let Ok(tenant) = self.tenant.parse::<Tenant>() else {
             return Response::error("the build's tenant is not a tenant", 500);
         };
-        let gateway = Gateway::new(R2::new(env.bucket("BUCKET")?), tenant, GatewayLimits::DEFAULT);
-        let reply = match Call::read(method, path, body) {
-            Ok(call) => gateway.handle(call).await,
-            Err(refusal) => Err(refusal),
+        let method = request.method().to_string();
+        let reply = if method == "PUT" {
+            self.put(&mut request, (path, tenant), env).await?
+        } else {
+            let gateway = Gateway::new(R2::new(env.bucket("BUCKET")?), tenant, GatewayLimits::DEFAULT);
+            match Call::read(&method, path, Vec::new()) {
+                Ok(call) => gateway.handle(call).await,
+                Err(refusal) => Err(refusal),
+            }
         };
         match reply {
             Ok(Reply::Stored { created }) => Ok(Response::empty()?.with_status(if created { 201 } else { 200 })),
@@ -129,8 +131,45 @@ impl Egress {
                 Ok(response)
             }
             Ok(_) => Response::error("no such blob", 404),
+            Err(Refusal::Quota(over)) => self.over(&over, env).await,
             Err(refusal) => Self::refused(&refusal),
         }
+    }
+
+    /// A PUT of a blob (decision 0373): the body is cut off as it arrives at the room the build
+    /// has left under its cap and its tenant's, and a blob that fits is recorded before it is stored.
+    async fn put(
+        &self,
+        request: &mut Request,
+        (path, tenant): (&str, Tenant),
+        env: &Env,
+    ) -> Result<std::result::Result<Reply, Refusal>> {
+        let stack = Stack::of(env).map_err(worker::Error::from)?;
+        let build = self.build.parse::<BuildId>().map_err(|error| worker::Error::RustError(error.to_string()))?;
+        let meter = Meter::new(&stack.control, stack.settings.allowance, (build, tenant.clone()), stack.millis());
+        let gateway = Gateway::gated(R2::new(env.bucket("BUCKET")?), tenant, GatewayLimits::DEFAULT, meter);
+        let room = match gateway.room().await {
+            Ok(room) => room,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        let Some(body) = Self::bounded(request, room.left()).await? else {
+            return Ok(Err(gateway.cut(room, room.left().saturating_add(1))));
+        };
+        match Call::read("PUT", path, body) {
+            Ok(call) => Ok(gateway.handle(call).await),
+            Err(refusal) => Ok(Err(refusal)),
+        }
+    }
+
+    /// The answer to a write that would pass a cap, and the event in the build's log.
+    async fn over(&self, over: &Over, env: &Env) -> Result<Response> {
+        worker::console_error!("egress build={}: {over}", self.build);
+        if let Ok(build) = self.build.parse::<BuildId>() {
+            Note::new(Over::TAG, over.fields()).tell(env, build).await;
+        }
+        let headers = Headers::new();
+        headers.set("content-type", "application/json")?;
+        Ok(Response::from_bytes(over.body())?.with_status(over.status()).with_headers(headers))
     }
 
     fn refused(refusal: &Refusal) -> Result<Response> {

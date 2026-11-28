@@ -146,6 +146,7 @@ impl<P: Ports> Control<P> {
             Self::wipe(table::Seen::Table, table::Seen::SiteId, &key),
             Self::wipe(table::Removal::Table, table::Removal::SiteId, &key),
             Self::wipe(table::Preview::Table, table::Preview::SiteId, &key),
+            Self::wipe(table::Gateway::Table, table::Gateway::SiteId, &key),
             Self::wipe(table::Doomed::Table, table::Doomed::SiteId, &key),
             Self::wipe(table::Repo::Table, table::Repo::SiteId, &key),
             Self::wipe(table::Proof::Table, table::Proof::SiteId, &key),

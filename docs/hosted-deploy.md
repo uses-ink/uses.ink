@@ -6,7 +6,8 @@ can be run. The Worker is `crates/server/edge/app`; every name is in its `wrangl
 that changes a name changes it there too.
 
 Decisions behind it: 0201 (the Worker), 0132 (the queue), 0280 and 0281 (the build object), 0282
-(the container), 0283 (the Cron tick and the consumer).
+(the container), 0283 (the Cron tick and the consumer), 0372 and 0373 (what the builder may reach
+and write).
 
 ## 0. What to have
 
@@ -36,7 +37,7 @@ and DNS: Edit on the product's zone (the custom domains make DNS records).
 | Container | class `BuildObject`, image from `crates/port/build/container/image/Dockerfile` | `[[containers]]` |
 | Cron | every minute | `[triggers]` |
 | Secrets | `SEALING_KEY`, and `FORGE_TOKEN` for private forges | `wrangler secret put` |
-| Variables | `ORIGIN`, `API_HOST`, `OPERATOR_KEYS`, and the optional limits | `[vars]` |
+| Variables | `ORIGIN`, `API_HOST`, `OPERATOR_KEYS`, and the optional limits, among them the gateway's write caps `BUILD_WRITE_BYTES`, `TENANT_WRITE_BYTES` and `TENANT_WRITE_WINDOW` (decision 0373) | `[vars]` |
 
 ## 2. The commands
 
@@ -103,6 +104,15 @@ has one line in `wrangler tail` that names it.
   handler forwards (its own repository only, 0372) but the image does not yet use, and no forge
   host is listed for the handler yet: a git job answers `failed` with the reason.
   Bundles (`ink push`) build today.
+- A builder's writes through the blob gateway are capped per build (`BUILD_WRITE_BYTES`, 512 MiB)
+  and per site over a window (`TENANT_WRITE_BYTES`, 2 GiB, `TENANT_WRITE_WINDOW`, a day). A body
+  past the room left is cut off as it arrives: `413` for the build's cap, `429` for the site's,
+  both with `build.gateway.quota` and an event in the build's log. Every blob a build writes is
+  queued for the collector of 0150, and a deploy that names it takes it off, so a failed build
+  leaves nothing after the grace (`--blob-grace`, 900 seconds). The count is checked and
+  recorded in one statement per blob, so concurrent writes cannot both pass; a blob already
+  stored is counted but not queued. The ledger (`gateway_write`, migration 331) keeps rows for
+  seven days: apply the migrations (step 5) before the Worker that writes to it.
 - A build held back because its handle is busy is released to the queue with its attempt count, and
   each hand-out counts: a build that waits behind a long one can run out of its three attempts.
 - Each Cron tick polls `WATCH_SITES` sites (50) from a window that moves by that many each minute,

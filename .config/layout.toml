@@ -166,6 +166,10 @@ path = "crates/server/edge/worker/src/api"
 reason = "the API as a Worker runs it, one concern a file: the door, the keys, the reads, the pending calls, the pinned origin, the hosting and what a Worker that cannot start answers (decisions 0135, 0371)"
 
 [[fanout.waive]]
+path = "crates/port/build/src"
+reason = "the build port, one concern a file: ids, events, the runs, the source, the tree, the errors and the gateway's write caps (decisions 0281, 0373)"
+
+[[fanout.waive]]
 path = "crates/server/edge/app/src/builds"
 reason = "the build object and everything it is made of on a Worker, one concern a file: the object, its container, its egress, the log route, the tick, the stack and the failures (decisions 0281 to 0283)"
 

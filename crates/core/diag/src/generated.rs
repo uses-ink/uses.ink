@@ -464,6 +464,9 @@ impl Message<'_> {
                     "the builder asked a forge for something other than a fetch of its own repository: {reason}"
                 )
             }
+            Problem::BuildGatewayQuota { reason, .. } => {
+                write!(out, "the build wrote past what it or its site may write through the blob gateway: {reason}")
+            }
             Problem::WorkerVariablesUnusable => {
                 write!(out, "a variable of the Worker is missing or not usable")
             }
@@ -921,6 +924,7 @@ impl Fix<'_> {
             Problem::WorkerRoutePending { .. } => true,
             Problem::WorkerBuildPending { .. } => true,
             Problem::BuildEgressRefused { .. } => true,
+            Problem::BuildGatewayQuota { .. } => true,
             Problem::WorkerVariablesUnusable => true,
             Problem::WorkerBindingMissing => true,
             Problem::WorkerLimitsUnusable => true,
@@ -1478,6 +1482,12 @@ impl Fix<'_> {
                 write!(
                     out,
                     "a build may only fetch its own repository: `GET <repo>/info/refs?service=git-upload-pack` and `POST <repo>/git-upload-pack` on its host"
+                )
+            }
+            Problem::BuildGatewayQuota { .. } => {
+                write!(
+                    out,
+                    "write less in one build, or wait for the window to pass; the operator can raise BUILD_WRITE_BYTES and TENANT_WRITE_BYTES"
                 )
             }
             Problem::WorkerVariablesUnusable => {

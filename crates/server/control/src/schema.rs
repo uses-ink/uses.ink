@@ -4,8 +4,8 @@
 use db::{StepError, Steps};
 
 use crate::{
-    Bound, Condemned, Domained, Erasing, Held, Labelled, Orged, Pinned, Previewed, Reported, Reproved, keys, passkeys,
-    recovery, signin,
+    Bound, Condemned, Counted, Domained, Erasing, Held, Labelled, Orged, Pinned, Previewed, Reported, Reproved, keys,
+    passkeys, recovery, signin,
 };
 
 /// What the control plane adds to a database after the queue's migration (number 100): the
@@ -34,6 +34,7 @@ impl Schema {
             .with::<Reproved>()?
             .with::<Bound>()?
             .with::<Labelled>()?
-            .with::<signin::Naming>()
+            .with::<signin::Naming>()?
+            .with::<Counted>()
     }
 }

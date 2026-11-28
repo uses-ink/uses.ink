@@ -22,7 +22,9 @@ command = "worker-build --release"
 # default; a suspension applies within it) are optional and have defaults. So are the builds' own:
 # `BUILD_LEASE`, `BUILD_WALL`, `BUILD_BACKOFF`, `BUILD_BACKOFF_CAP`, `BUILD_RING`, `BUILD_PAGE`
 # (decision 0281), `WATCH_SITES` (sites one Cron tick polls) and `BUILD_BATCH` (deliveries one
-# wake-up hands out) (decision 0283). The secrets are `SEALING_KEY` and, for a git source of a
+# wake-up hands out) (decision 0283), and the write caps of the blob gateway (decision 0373):
+# `BUILD_WRITE_BYTES` (512 MiB a build), `TENANT_WRITE_BYTES` (2 GiB a site) over
+# `TENANT_WRITE_WINDOW` seconds (a day, at most seven). The secrets are `SEALING_KEY` and, for a git source of a
 # private forge, `FORGE_TOKEN` (decision 0282): `wrangler secret put`, never this file.
 #
 # Sign-in (decision 0270): `MAIL_URL` and `MAIL_FROM` are required and say where the message with

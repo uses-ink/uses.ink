@@ -17,6 +17,7 @@ mod port;
 mod runs;
 mod source;
 mod tree;
+mod writes;
 
 pub use error::Error;
 pub use event::{Event, Events, Relayed, Status, Tag, TagError, Trigger};
@@ -25,3 +26,4 @@ pub use port::{Build, Built, Outcome, Request};
 pub use runs::{Keeping, Runs, Tail, Watched};
 pub use source::{Branch, Kind, Pin, Revision, RevisionError, Source};
 pub use tree::{Leaf, Tree, TreeError};
+pub use writes::{Allowance, Meter, Metered, Over, Reserving, Room, Tally, Unallowed, Which, Writes};

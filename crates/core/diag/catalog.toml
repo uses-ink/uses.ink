@@ -1079,6 +1079,13 @@ fields = { reason = "text" }
 message = "the builder asked a forge for something other than a fetch of its own repository: {reason}"
 fix = "a build may only fetch its own repository: `GET <repo>/info/refs?service=git-upload-pack` and `POST <repo>/git-upload-pack` on its host"
 
+[diagnostic."build.gateway.quota"]
+severity = "error"
+fault = "source"
+fields = { reason = "text" }
+message = "the build wrote past what it or its site may write through the blob gateway: {reason}"
+fix = "write less in one build, or wait for the window to pass; the operator can raise BUILD_WRITE_BYTES and TENANT_WRITE_BYTES"
+
 [diagnostic."worker.variables.unusable"]
 severity = "error"
 fault = "operator"

@@ -4,6 +4,7 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
+use build::{Allowance, Unallowed};
 use edge_object_build::{Backoff, LimitError, Limits};
 
 use crate::Vars;
@@ -21,6 +22,8 @@ pub enum Unset {
     },
     /// The numbers do not make limits that can be.
     Limits(LimitError),
+    /// The write caps are not usable.
+    Allowance(Unallowed),
 }
 
 impl fmt::Display for Unset {
@@ -28,6 +31,7 @@ impl fmt::Display for Unset {
         match self {
             Self::Number { name, .. } => write!(out, "the variable {name} is not a whole number"),
             Self::Limits(_) => out.write_str("the build limits are not usable"),
+            Self::Allowance(_) => out.write_str("the write caps of the blob gateway are not usable"),
         }
     }
 }
@@ -37,6 +41,7 @@ impl Error for Unset {
         match self {
             Self::Number { source, .. } => Some(source),
             Self::Limits(source) => Some(source),
+            Self::Allowance(source) => Some(source),
         }
     }
 }
@@ -53,6 +58,9 @@ pub struct Settings {
     pub sites: usize,
     /// How many deliveries one wake-up hands to build objects (`BUILD_BATCH`).
     pub batch: usize,
+    /// What a build and a tenant may write through the blob gateway (`BUILD_WRITE_BYTES`,
+    /// `TENANT_WRITE_BYTES`, `TENANT_WRITE_WINDOW`).
+    pub allowance: Allowance,
 }
 
 impl Settings {
@@ -66,7 +74,9 @@ impl Settings {
     /// The variables, by name, all optional: `BUILD_LEASE` and `BUILD_WALL` (seconds a build may
     /// be silent, and run), `BUILD_BACKOFF` and `BUILD_BACKOFF_CAP` (seconds between attempts),
     /// `BUILD_RING` and `BUILD_PAGE` (events kept, and sent in one read of the live log), `WATCH_SITES`
-    /// and `BUILD_BATCH` (sites one Cron tick polls, deliveries one wake-up hands out). The
+    /// and `BUILD_BATCH` (sites one Cron tick polls, deliveries one wake-up hands out), and the
+    /// gateway's write caps `BUILD_WRITE_BYTES`, `TENANT_WRITE_BYTES` and `TENANT_WRITE_WINDOW`
+    /// (seconds), 512 MiB a build and 2 GiB a tenant a day unless they say. The
     /// number of `attempts` is the control plane's own (`Control::ATTEMPTS`), never a second count.
     pub fn read(vars: &impl Vars, attempts: u32) -> Result<Self, Unset> {
         let mut limits = Limits { attempts, ..Limits::DEFAULT };
@@ -96,6 +106,24 @@ impl Settings {
             ..limits
         };
         let limits = limits.checked().map_err(Unset::Limits)?;
-        Ok(Self { limits, hold: limits.wall + Self::MARGIN, sites, batch })
+        let allowance = Self::allowance(vars)?;
+        Ok(Self { limits, hold: limits.wall + Self::MARGIN, sites, batch, allowance })
+    }
+
+    /// The write caps the variables say.
+    fn allowance(vars: &impl Vars) -> Result<Allowance, Unset> {
+        let mut allowance = Allowance::DEFAULT;
+        let number = |name: &'static str, into: &mut u64| -> Result<(), Unset> {
+            if let Some(text) = vars.var(name) {
+                *into = text.trim().parse().map_err(|source| Unset::Number { name, source })?;
+            }
+            Ok(())
+        };
+        number("BUILD_WRITE_BYTES", &mut allowance.build)?;
+        number("TENANT_WRITE_BYTES", &mut allowance.tenant)?;
+        let mut window = allowance.window.as_secs();
+        number("TENANT_WRITE_WINDOW", &mut window)?;
+        allowance.window = Duration::from_secs(window);
+        allowance.checked().map_err(Unset::Allowance)
     }
 }

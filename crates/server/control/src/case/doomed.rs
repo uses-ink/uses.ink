@@ -115,6 +115,7 @@ impl<P: Ports> Control<P> {
     /// Deletes the queued blobs of every site whose grace is over at `at`: what the periodic sweep
     /// of previews also does, so a blob queued by a site that does nothing more is still freed.
     pub async fn reap(&self, at: Timestamp) -> Result<Swept, Error<P>> {
+        self.ports.db().run(Self::lapse(at.as_millisecond())).await?;
         let due = Query::select()
             .distinct()
             .column(table::Doomed::SiteId)
