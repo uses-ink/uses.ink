@@ -328,7 +328,10 @@ a doc comment.
   new goldens and the run fails listing them, so it cannot pass unnoticed; read every changed
   golden before committing.
 - **Harness failures are loud.** An empty suite, an input without a golden, a golden without an
-  input and a `.snap.new` left beside them all fail.
+  input and a `.snap.new` left beside them all fail. A golden's header (`source`, and `input_file`
+  for a file input) is the form the harness writes now: `cargo xtask check lint` fails on a stale
+  one, or on one whose input or test is gone, naming the file. `INSTA_UPDATE=always` (`farm bless`)
+  writes a golden with a right body again, so its header is refreshed; the run lists it.
 - **Site fixtures** are whole folders (`fixture/site/<name>/`) whose expected output is the
   deploy manifest plus the HTML of every page. `ink build --check` must reproduce the same
   hashes twice and on both native and wasm plugin builds.

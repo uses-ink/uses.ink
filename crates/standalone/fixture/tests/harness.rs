@@ -108,7 +108,8 @@ fn an_update_refreshes_a_stale_header() {
     let said = String::from_utf8_lossy(&child.stdout) + String::from_utf8_lossy(&child.stderr);
     assert!(!child.status.success(), "a refresh passed unnoticed: {said}");
     assert!(said.contains("a.snap: written in update mode"), "{said}");
-    let written = std::fs::read_to_string(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("fixture/refresh/a.snap")).unwrap();
+    let written =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("fixture/refresh/a.snap")).unwrap();
     assert!(!written.contains("source: fixture/src/lib.rs\n"), "the header is still the stale one: {written}");
     assert!(written.ends_with("---\nA\n"), "the body changed: {written}");
 }

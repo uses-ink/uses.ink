@@ -46,7 +46,7 @@ use std::str::FromStr;
 /// implements `Rules` for `(A,)`, `(A, B)` and so on up to twelve members, each a `Rule`.
 macro_rules! tuples {
     ($list:ident: $member:ident, fn $method:ident(&self $(, $arg:ident: $ty:ty)*) { |$item:ident| $body:expr }) => {
-        tuples!(@each $list $member $method ($($arg: $ty),*) ($item $body) [] A B C D E F G H I J K L);
+        tuples!(@each $list $member $method ($($arg: $ty),*) ($item $body) [] A B C D E F G H I J K L M);
     };
     (@each $list:ident $member:ident $method:ident $args:tt $call:tt [$($done:ident)*] $next:ident $($rest:ident)*) => {
         tuples!(@impl $list $member $method $args $call $($done)* $next);

@@ -26,7 +26,9 @@ use crate::report::{Line, Report};
 pub(crate) use config::Config;
 pub(crate) use model::Workspace;
 pub(crate) use release::{Drift, Release};
-pub(crate) use rules::{Alias, Banned, Fanout, Found, Free, Layer, Licence, Names, Order, Sql, Unsafe, Words};
+pub(crate) use rules::{
+    Alias, Banned, Fanout, Flaw, Found, Free, Goldens, Layer, Licence, Names, Order, Sql, Unsafe, Words,
+};
 
 /// One check over the whole workspace. A new check is a new rule.
 pub(crate) trait Rule {
@@ -72,12 +74,26 @@ impl<R: Rule> Rule for Gradual<R> {
 pub(crate) struct Layout;
 
 /// Every rule of the layout task, as a tuple.
-type Every = (Names, Order, Layer, Licence, Alias, Banned, Unsafe, Sql, Gradual<Words>, Gradual<Free>, Release, Fanout);
+type Every =
+    (Names, Order, Layer, Licence, Alias, Banned, Unsafe, Sql, Gradual<Words>, Gradual<Free>, Release, Fanout, Goldens);
 
 impl Layout {
     /// Every rule, in the order their problems are listed.
-    const RULES: Every =
-        (Names, Order, Layer, Licence, Alias, Banned, Unsafe, Sql, Gradual(Words), Gradual(Free), Release, Fanout);
+    const RULES: Every = (
+        Names,
+        Order,
+        Layer,
+        Licence,
+        Alias,
+        Banned,
+        Unsafe,
+        Sql,
+        Gradual(Words),
+        Gradual(Free),
+        Release,
+        Fanout,
+        Goldens,
+    );
 }
 
 impl Step for Layout {
@@ -206,6 +222,11 @@ pub(crate) enum Problem {
     Free(Function),
     /// Release files that disagree with the workspace or with each other.
     Release(Drift),
+    /// A golden whose header is stale, or that no test reads.
+    Golden {
+        path: PathBuf,
+        flaw: Flaw,
+    },
     /// A directory with more entries than the fan-out limit.
     Crowded {
         dir: PathBuf,
@@ -259,12 +280,14 @@ impl Problem {
             | Self::Sql { .. }
             | Self::Lexed { .. }
             | Self::Release(_)
+            | Self::Golden { .. }
             | Self::Crowded { .. } => None,
         }
     }
 }
 
 impl fmt::Display for Problem {
+    #[expect(clippy::too_many_lines, reason = "one arm per kind of problem")]
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Name { krate, path, expected } => write!(out, "`{krate}` at `{path}/` should be named `{expected}`"),
@@ -302,6 +325,7 @@ impl fmt::Display for Problem {
                 write!(out, "`{}`: `{name}` is a free function; put it on the type it acts on", path.display())
             }
             Self::Release(drift) => write!(out, "release: {drift}"),
+            Self::Golden { path, flaw } => write!(out, "golden `{}` {flaw}", path.display()),
             Self::Crowded { dir, entries, limit } => {
                 write!(out, "`{}` holds {entries} entries; the limit is {limit}", dir.display())
             }
