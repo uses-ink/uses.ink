@@ -106,6 +106,18 @@ impl Product {
         found.map_err(|source| Unstarted::Binding { name, source })
     }
 
+    /// The sealing key, and the previous one while a rotation is on: the secret
+    /// `SEALING_KEY_PREVIOUS` is set. A secret that is not bound is no rotation; one that is bound
+    /// and does not read stops the start, so a row sealed under the old key is never refused for
+    /// want of it.
+    fn sealing(env: &Env) -> Result<Worker, Unstarted> {
+        let current = Worker::from_env(env, Worker::KEY).map_err(Unstarted::Sealing)?;
+        if env.secret(Worker::PREVIOUS).is_err() {
+            return Ok(current);
+        }
+        current.rotating(env, Worker::PREVIOUS).map_err(Unstarted::Sealing)
+    }
+
     /// The product of this isolate: started by the first request, kept for the rest.
     pub(crate) fn of(env: &Env) -> Result<Rc<Self>, Unstarted> {
         if let Some(held) = STARTED.with(|started| started.borrow().clone()) {
@@ -121,7 +133,7 @@ impl Product {
         let hosting = Hosting::read(&Bindings(env)).map_err(Unstarted::Variables)?;
         let db: Store = Arc::new(D1::new(Self::bound("DB", env.d1("DB"))?));
         let queue = Cf::new(Local::new(Arc::clone(&db)), Queues::new(Self::bound("WAKE", env.queue("WAKE"))?));
-        let secret = Worker::from_env(env, Worker::KEY).map_err(Unstarted::Sealing)?;
+        let secret = Self::sealing(env)?;
         let bucket = || Self::bound("BUCKET", env.bucket("BUCKET"));
         let ports: Ports = Arc::new((Arc::clone(&db), R2::new(bucket()?), queue, secret));
         let origin: Origin = hosting.origin().clone();
