@@ -18,6 +18,24 @@ fn a_child_that_outlives_its_job_neither_holds_the_slot_nor_stays_alive() {
 }
 
 #[test]
+fn a_child_in_a_session_of_its_own_is_killed_with_its_job() {
+    let rig = Rig::new("session");
+    let pidfile = rig.root.join("child");
+    // `setsid` puts it in a group no signal to the job's groups reaches: what a dev server does
+    let script = format!(
+        "setsid sh -c 'echo $$ > {file}; exec sleep 300' </dev/null >/dev/null 2>&1 & \
+         while [ ! -s {file} ]; do sleep 0.01; done; exit 0",
+        file = pidfile.display()
+    );
+    let finished = run_one(&rig, &job("session", &script), job::Attach::Hold(Duration::from_secs(30)), 1);
+    assert_eq!(finished.verdict.exit(), Exit::Passed);
+    let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_owned();
+    let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let gone = state.is_empty() || state.rsplit_once(')').is_some_and(|(_, rest)| rest.trim_start().starts_with('Z'));
+    assert!(gone, "the process of its own session outlived its job: {state}");
+}
+
+#[test]
 fn a_job_touches_the_target_directory_of_its_tree_so_the_next_seed_knows_it_was_used() {
     let rig = Rig::new("touch");
     let target = rig.root.join("w").join("target");

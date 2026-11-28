@@ -575,7 +575,8 @@ Every farm run of a host uses the same environment, so the host's `target/` stay
 - `NEXTEST_PROFILE=ci`, unless the caller's environment already sets a profile. The 100 ms
   budgets of the default profile are for the owner's quiet machine. The farm's hosts are shared
   (a pure-logic model test took 118 ms while four agents shared `here`), so a job runs the `ci`
-  profile, which keeps a 5 s cap against hangs. A test that is over 100 ms on the farm is
+  profile, which keeps a 20 s cap against hangs (5 s failed good tests on shared disks, see
+  [the farm's failures](farm-failures.md)). A test that is over 100 ms on the farm is
   therefore no longer a failure there; the budgets are checked on a quiet machine.
 - `CARGO_TERM_COLOR=never`, `INSTA_UPDATE=no` (`always` for `bless`), `CARGO_BUILD_JOBS` set to
   the cores of one slot and `NEXTEST_TEST_THREADS` to the same, or to the host's `test_threads`
@@ -584,6 +585,9 @@ Every farm run of a host uses the same environment, so the host's `target/` stay
   `mold = true` and `RUSTFLAGS` is not already set there. It names the host's own triple: a plain
   `RUSTFLAGS` would reach `wasm32` too, where the linker is `rust-lld` and the component builds
   fail to link.
+- `FARM_JOB=<job folder>` on the job's command only. When the job ends or is stopped, the farm kills the
+  job's process groups and then every process that carries the tag, so a dev server or browser
+  the job started in a group of its own does not outlive it and hold its port.
 - `CARGO_TARGET_DIR` is never set: the target is `target/` of the synced workspace.
 - Incremental compilation stays on.
 

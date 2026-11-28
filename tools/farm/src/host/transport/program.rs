@@ -248,6 +248,11 @@ reap() {
   for pg in $groups; do
     for p in $(pgrep -g "$pg" 2>/dev/null); do [ "$p" = "$$" ] || kill -KILL "$p" 2>/dev/null; done
   done
+  # what the job started in a group or a session of its own (a dev server, a browser) carries the
+  # job's tag in its environment, and no group signal reaches it
+  for env in $(grep -lxzF -- "FARM_JOB=$job" /proc/[0-9]*/environ 2>/dev/null); do
+    pid=${env#/proc/}; kill -KILL "${pid%/environ}" 2>/dev/null
+  done
 }
 quit() {
   [ -f "$job/pid" ] && kill -TERM "$(cat "$job/pid")" 2>/dev/null
@@ -298,7 +303,7 @@ if [ "$mold" = mold ] && [ -z "${RUSTFLAGS-}" ]; then
   triple=$(rustc -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')
   [ -n "$triple" ] && export "CARGO_TARGET_${triple}_RUSTFLAGS=-C link-arg=-fuse-ld=mold"
 fi
-( timeout -k 15 "$limit" "$@" </dev/null >"$job/log" 2>&1 9>&- &
+( FARM_JOB=$job timeout -k 15 "$limit" "$@" </dev/null >"$job/log" 2>&1 9>&- &
   echo $! > "$job/pid"
   wait $!
   echo $? > "$job/rc" ) &
