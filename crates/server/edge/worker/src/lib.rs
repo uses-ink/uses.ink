@@ -28,7 +28,7 @@ mod platform;
 pub use api::{Gate, Hosting, Pending, Pinned, Unready, Vars, Wired};
 pub use builds::{Begin, Building, Held, Live, Log, Settings, Streamed, Taken, Unset};
 pub use harness::Hosted;
-pub use nonce::{Answer, Malformed, Serving, Wire};
+pub use nonce::{Act, Answer, Malformed, Serving, Told, Wire};
 pub use schema::Migrations;
 pub use serve::{Cut, Opened, Reading, Sited, Stored};
 

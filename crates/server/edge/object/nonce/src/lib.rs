@@ -95,6 +95,18 @@ impl Ledger {
         nonces.insert(ask.nonce, ask.until);
         Verdict::Fresh
     }
+
+    /// Forgets the nonce of `ask`, so the same pair can be claimed again: a delivery that was
+    /// claimed and then could not be acted on is taken when the forge sends it again. Forgetting
+    /// what is not remembered is not a refusal.
+    pub fn release(&mut self, ask: Ask) {
+        if let Some(nonces) = self.seen.get_mut(&ask.key) {
+            nonces.remove(&ask.nonce);
+            if nonces.is_empty() {
+                self.seen.remove(&ask.key);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -117,6 +129,17 @@ mod test {
         assert_eq!(ledger.claim(ask(1, 1_200, 1_160)), Verdict::Replay);
         assert_eq!(ledger.claim(ask(1, 1_200, 1_161)), Verdict::Fresh);
         assert_eq!(ledger.len(), 1);
+    }
+
+    #[test]
+    fn a_released_nonce_is_claimed_again_and_a_stranger_release_changes_nothing() {
+        let mut ledger = Ledger::new(1_000, 60);
+        assert_eq!(ledger.claim(ask(1, 1_100, 1_100)), Verdict::Fresh);
+        ledger.release(ask(2, 1_100, 1_101));
+        assert_eq!(ledger.claim(ask(1, 1_100, 1_102)), Verdict::Replay);
+        ledger.release(ask(1, 1_100, 1_103));
+        assert!(ledger.is_empty());
+        assert_eq!(ledger.claim(ask(1, 1_100, 1_104)), Verdict::Fresh);
     }
 
     #[test]

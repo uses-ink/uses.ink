@@ -4,9 +4,23 @@ use edge_api::{Claimed, Claiming};
 use edge_object_nonce::{Ask, Verdict};
 use serde::{Deserialize, Serialize};
 
-/// A claim, as the object receives it.
+/// What the object is asked to do with the pair.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Act {
+    /// Remember it.
+    #[default]
+    Claim,
+    /// Forget it.
+    Release,
+}
+
+/// A claim or the release of one, as the object receives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Wire {
+    /// What to do.
+    #[serde(default)]
+    pub act: Act,
     /// The key's 16 bytes.
     pub key: [u8; 16],
     /// The nonce's 16 bytes.
@@ -19,9 +33,17 @@ pub struct Wire {
     pub most: usize,
 }
 
+impl Wire {
+    /// The release of the pair of `claiming`.
+    pub fn releasing(claiming: Claiming) -> Self {
+        Self { act: Act::Release, ..Self::from(claiming) }
+    }
+}
+
 impl From<Claiming> for Wire {
     fn from(claiming: Claiming) -> Self {
         Self {
+            act: Act::Claim,
             key: *claiming.key.bytes(),
             nonce: *claiming.nonce.bytes(),
             until: claiming.until,
@@ -37,7 +59,17 @@ impl From<Wire> for Ask {
     }
 }
 
-/// The object's answer.
+/// What the object tells of a [`Wire`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Told {
+    /// What a claim found.
+    Claimed(Answer),
+    /// The pair is forgotten, or was not remembered.
+    Released,
+}
+
+/// What a claim found, as the object answers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Answer {

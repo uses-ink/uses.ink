@@ -11,4 +11,4 @@ pub use error::Malformed;
 #[cfg(target_arch = "wasm32")]
 pub use remote::{Remote, Unreached};
 pub use serving::Serving;
-pub use wire::{Answer, Wire};
+pub use wire::{Act, Answer, Told, Wire};

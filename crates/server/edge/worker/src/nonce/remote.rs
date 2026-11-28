@@ -2,16 +2,27 @@
 
 use std::fmt;
 
-use edge_api::{Claimed, Claiming, Nonces};
+use edge_api::{Claimed, Claiming, Nonces, Released};
 use worker::{Method, ObjectNamespace, Request, RequestInit};
 
-use super::{Answer, Wire};
+use super::{Told, Wire};
 
 /// The object could not be reached or did not answer a claim.
 #[derive(Debug)]
 pub struct Unreached {
     /// What the platform or the answer said.
     pub source: worker::Error,
+}
+
+impl Unreached {
+    /// The object answered the other kind of call than `asked`.
+    fn mixed(asked: &str) -> Self {
+        Self {
+            source: worker::Error::RustError(format!(
+                "the nonce object answered {asked} with the other kind of answer"
+            )),
+        }
+    }
 }
 
 impl fmt::Display for Unreached {
@@ -41,10 +52,9 @@ impl Remote {
         Self { namespace }
     }
 
-    async fn ask(&self, claiming: Claiming) -> worker::Result<Answer> {
+    async fn ask(&self, claiming: Claiming, wire: Wire) -> worker::Result<Told> {
         let stub = self.namespace.get_by_name(&claiming.key.to_string())?;
-        let body = serde_json::to_string(&Wire::from(claiming))
-            .map_err(|error| worker::Error::RustError(error.to_string()))?;
+        let body = serde_json::to_string(&wire).map_err(|error| worker::Error::RustError(error.to_string()))?;
         let mut init = RequestInit::new();
         init.with_method(Method::Post).with_body(Some(body.into()));
         let mut response = stub.fetch_with_request(Request::new_with_init(Self::URL, &init)?).await?;
@@ -59,6 +69,18 @@ impl Nonces for Remote {
     type Error = Unreached;
 
     async fn claim(&self, claiming: Claiming) -> Result<Claimed, Unreached> {
-        self.ask(claiming).await.map(Claimed::from).map_err(|source| Unreached { source })
+        let told = self.ask(claiming, Wire::from(claiming)).await.map_err(|source| Unreached { source })?;
+        match told {
+            Told::Claimed(answer) => Ok(answer.into()),
+            Told::Released => Err(Unreached::mixed("a claim")),
+        }
+    }
+
+    async fn release(&self, claiming: Claiming) -> Result<Released, Unreached> {
+        let told = self.ask(claiming, Wire::releasing(claiming)).await.map_err(|source| Unreached { source })?;
+        match told {
+            Told::Released => Ok(Released::Done),
+            Told::Claimed(_) => Err(Unreached::mixed("a release")),
+        }
     }
 }

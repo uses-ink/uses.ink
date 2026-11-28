@@ -10,7 +10,7 @@
 
 use sig::{KeyId, Nonce};
 
-use super::{Claimed, Claiming, Nonces};
+use super::{Claimed, Claiming, Nonces, Released};
 
 /// The cases, each with the key its claims use: one case's claims never touch another's, so a store
 /// that outlives a case (a Durable Object) is not in the way of the next.
@@ -25,13 +25,16 @@ pub enum Case {
     Ends,
     /// A key holds at most `most` nonces, and room comes back as they end.
     Bounds,
+    /// A released claim is taken again, and releasing what is not held changes nothing.
+    Releases,
     /// A replay at the bound is a replay, not a flood.
     Orders,
 }
 
 impl Case {
     /// Every case, in the order the suite runs them.
-    pub const ALL: &'static [Self] = &[Self::Replays, Self::Splits, Self::Ends, Self::Bounds, Self::Orders];
+    pub const ALL: &'static [Self] =
+        &[Self::Replays, Self::Splits, Self::Ends, Self::Bounds, Self::Releases, Self::Orders];
 
     /// The window the cases assume the store was built for, in seconds.
     pub const WINDOW: u64 = 60;
@@ -43,6 +46,7 @@ impl Case {
             Self::Splits => "keeps_each_key_to_itself",
             Self::Ends => "forgets_a_nonce_when_its_window_ends",
             Self::Bounds => "bounds_a_key_and_frees_room_as_nonces_end",
+            Self::Releases => "frees_a_released_claim_for_the_next_delivery",
             Self::Orders => "says_replay_before_full",
         }
     }
@@ -101,11 +105,24 @@ impl Case {
                 assert_eq!(nonces.claim(self.claiming((0, 4), freed, 2)).await.unwrap(), Claimed::Full);
                 assert_eq!(nonces.claim(self.claiming((1, 1), freed, 2)).await.unwrap(), Claimed::Fresh);
             }
+            Self::Releases => self.released(nonces, base).await,
             Self::Orders => {
                 assert_eq!(nonces.claim(self.claiming((0, 1), base, 1)).await.unwrap(), Claimed::Fresh);
                 assert_eq!(nonces.claim(self.claiming((0, 1), base + 1, 1)).await.unwrap(), Claimed::Replay);
                 assert_eq!(nonces.claim(self.claiming((0, 2), base + 1, 1)).await.unwrap(), Claimed::Full);
             }
         }
+    }
+
+    /// The case of a release: what [`Case::Releases`] says.
+    async fn released<N: Nonces>(self, nonces: &N, base: u64) {
+        let held = self.claiming((0, 1), base, 1);
+        assert_eq!(nonces.release(held).await.unwrap(), Released::Done);
+        assert_eq!(nonces.claim(held).await.unwrap(), Claimed::Fresh);
+        assert_eq!(nonces.claim(held).await.unwrap(), Claimed::Replay);
+        assert_eq!(nonces.release(held).await.unwrap(), Released::Done);
+        // the room the release freed is the key's whole bound, and the pair is new again
+        assert_eq!(nonces.claim(self.claiming((0, 2), base + 1, 1)).await.unwrap(), Claimed::Fresh);
+        assert_eq!(nonces.claim(held).await.unwrap(), Claimed::Full);
     }
 }
