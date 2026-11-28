@@ -8,7 +8,7 @@ use sea_query::{Expr, ExprTrait, Order, Query, SelectStatement};
 
 use crate::id::{Account as AccountKind, Id};
 use crate::keys::{Approval, Grant, Grants, Key, Keys, Right, Scope};
-use crate::org::{Member, NewOrg, Org, OrgKey, Role, Standing};
+use crate::org::{Label as MemberLabel, Member, NewOrg, Org, OrgKey, Role, Standing};
 use crate::{Control, Error, Ports, Refusal, table};
 
 /// A change to a member: who asks, whose seat, and what it becomes (none removes it).
@@ -120,10 +120,26 @@ impl<P: Ports> Control<P> {
     /// Adds `whom` to the organization with `role`, when `by` is a member who may give it. A
     /// person who is a member already is refused: changing a role is [`Control::set_role`].
     pub async fn add_member(&self, seat: Seat, role: Role, at: Timestamp) -> Result<Member, Error<P>> {
+        self.add_labelled(seat, (role, None), at).await
+    }
+
+    /// [`Control::add_member`] with the label the owner typed for the person, kept as typed and
+    /// deleted with the seat. It is written in the statement batch that makes the seat, behind the
+    /// same check, so a refused add leaves no label.
+    pub async fn add_labelled(
+        &self,
+        seat: Seat,
+        (role, label): (Role, Option<MemberLabel>),
+        at: Timestamp,
+    ) -> Result<Member, Error<P>> {
         let member = Member { org: seat.org, account: seat.whom, role, since: at };
         let guard = Self::managing(seat.org, seat.by, &[role]);
-        match self.ports.db().run(member.insert(Some(guard))?).await {
-            Ok(done) if done.changes == 1 => Ok(member),
+        let mut batch = vec![member.insert(Some(guard.clone()))?];
+        if let Some(label) = &label {
+            batch.push(Self::labelling(seat, label, guard)?);
+        }
+        match self.ports.db().batch(batch).await {
+            Ok(done) if done.first().is_some_and(|outcome| outcome.changes == 1) => Ok(member),
             Ok(_) => Err(self.denied(seat).await?),
             Err(error) if error.constraint() == Some(Constraint::Unique) => {
                 Err(Refusal::Member { org: seat.org, account: seat.whom }.into())
@@ -133,6 +149,57 @@ impl<P: Ports> Control<P> {
             }
             Err(error) => Err(error.into()),
         }
+    }
+
+    /// The labels the owners of `org` typed, by member.
+    pub async fn labels(&self, org: Id<AccountKind>) -> Result<Vec<(Id<AccountKind>, MemberLabel)>, Error<P>> {
+        let select = Query::select()
+            .columns([table::MemberLabel::AccountId, table::MemberLabel::Label])
+            .from(table::MemberLabel::Table)
+            .and_where(Expr::col(table::MemberLabel::OrgId).eq(org.to_string()))
+            .to_owned();
+        let rows = self.ports.db().rows(select.into()).await?;
+        let mut labels = Vec::new();
+        for row in &rows {
+            let fields = crate::fields::Fields(row);
+            let text = fields.text(table::MemberLabel::Label)?;
+            let label = text.parse().map_err(|source| crate::Unreadable::Label { source })?;
+            labels.push((fields.id(table::MemberLabel::AccountId)?, label));
+        }
+        Ok(labels)
+    }
+
+    /// The statement that writes `label` for the seat, only when the seat is there and `guard`
+    /// selects a row, as the statement that makes the seat does.
+    fn labelling(
+        seat: Seat,
+        label: &MemberLabel,
+        guard: SelectStatement,
+    ) -> Result<db::Statement, sea_query::error::Error> {
+        let present = Self::seat_of(seat.org, seat.whom).column(table::Member::OrgId).to_owned();
+        let mut select = Query::select();
+        select
+            .exprs([Expr::val(seat.org.to_string()), Expr::val(seat.whom.to_string()), Expr::val(label.to_string())])
+            .and_where(Expr::exists(guard))
+            .and_where(Expr::exists(present));
+        Ok(Query::insert()
+            .into_table(table::MemberLabel::Table)
+            .columns([table::MemberLabel::OrgId, table::MemberLabel::AccountId, table::MemberLabel::Label])
+            .select_from(select)?
+            .to_owned()
+            .into())
+    }
+
+    /// The statement that deletes the label of a seat that is gone.
+    fn unlabelling(seat: Seat) -> db::Statement {
+        let present = Self::seat_of(seat.org, seat.whom).column(table::Member::OrgId).to_owned();
+        Query::delete()
+            .from_table(table::MemberLabel::Table)
+            .and_where(Expr::col(table::MemberLabel::OrgId).eq(seat.org.to_string()))
+            .and_where(Expr::col(table::MemberLabel::AccountId).eq(seat.whom.to_string()))
+            .and_where(Expr::exists(present).not())
+            .to_owned()
+            .into()
     }
 
     /// Gives `whom` another role, when `by` may manage both the role they have and the one they
@@ -177,7 +244,8 @@ impl<P: Ports> Control<P> {
         if seat.by != seat.whom {
             delete.and_where(Expr::exists(Self::managing(seat.org, seat.by, &[had])));
         }
-        if self.ports.db().run(delete.into()).await?.changes != 1 {
+        let done = self.ports.db().batch(vec![delete.into(), Self::unlabelling(seat)]).await?;
+        if done.first().is_none_or(|outcome| outcome.changes != 1) {
             return Err(self.refused_change(seat, &[had]).await?);
         }
         Ok(())

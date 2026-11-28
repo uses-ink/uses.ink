@@ -1,6 +1,7 @@
 //! Organizations and their members (decision 0095, `docs/auth.md` section 12): an organization
 //! is an account that people are members of, each with a [`Role`].
 
+mod label;
 mod migration;
 mod name;
 mod role;
@@ -14,7 +15,8 @@ use crate::fields::Fields;
 use crate::id::{Account as AccountKind, Id};
 use crate::{Unreadable, table};
 
-pub use migration::Orged;
+pub use label::{Label, LabelError};
+pub use migration::{Labelled, Orged};
 pub use name::{Name, NameError};
 pub use role::{Role, UnknownRole};
 pub use roster::{Roster, Seated};

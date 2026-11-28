@@ -461,6 +461,16 @@ pub enum Member {
     CreatedAt,
 }
 
+/// `member_label`: what an organization's owner called a member when adding them.
+#[derive(Clone, Copy, Debug, IdenStatic)]
+#[iden = "member_label"]
+pub enum MemberLabel {
+    Table,
+    OrgId,
+    AccountId,
+    Label,
+}
+
 /// SQLite's row number, which orders rows that tie on a column.
 #[derive(Clone, Copy, Debug, IdenStatic)]
 pub enum Row {

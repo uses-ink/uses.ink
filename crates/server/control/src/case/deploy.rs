@@ -109,6 +109,22 @@ impl<P: Ports> Control<P> {
         Ok(rows.iter().map(Deploy::try_from).collect::<Result<_, _>>()?)
     }
 
+    /// The deploys of `site` the pointer was on at some time, from the history of its moves: a
+    /// deploy recorded while publishing was paused is not among them.
+    pub async fn once_live(&self, site: Id<SiteKind>) -> Result<Vec<DeployId>, Error<P>> {
+        let select = Query::select()
+            .distinct()
+            .column(table::Publication::DeployId)
+            .from(table::Publication::Table)
+            .and_where(Expr::col(table::Publication::SiteId).eq(site.to_string()))
+            .to_owned();
+        self.site(site).await?;
+        let rows = self.ports.db().rows(select.into()).await?;
+        let read =
+            |row| crate::fields::Fields(row).deploy(table::Publication::DeployId).map_err(crate::Unreadable::from);
+        Ok(rows.iter().map(read).collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// Makes an older deploy live again and pauses automatic publishing until [`Control::resume`]
     /// (architecture section 11): a build finishing later is recorded, and does not undo the
     /// rollback. The deploy replaced becomes the previous one, so rolling back twice returns.

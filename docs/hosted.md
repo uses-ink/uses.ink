@@ -41,7 +41,7 @@ All facts below were read on `main` (commit `dad76cc2`).
 | The edge's `Sites`, `Blobs` and `Blob` traits are `Send + Sync`, and `Chunks` is `Send`; 0051 says `crates/server/edge/worker` "wraps these traits in its own twin" and gives the reversal (a `Send` and a local flavour behind one blanket impl). | `crates/server/edge/src/serve/port.rs`, 0051 |
 | `crates/server/edge/api` is `Api<P, C, K, D>` over a `Control<P>`, takes a `Request` and returns a `Reply`, names no HTTP library, and reaches the control plane through a `Bridge` because a connection is a spawned task. A Worker needs no bridge. | `crates/server/edge/api/src/api.rs`, 0052 |
 | The signed-request nonce store is a trait `Nonces` with a memory store and a Durable Object store behind one suite (0135). | `crates/server/edge/api/src/nonce/mod.rs`, `docs/auth.md` section 5 ("Hosted") |
-| `Handle::RESERVED` holds 25 infrastructure names; the brand list is the owner's and is not there. A `tombstone` table has `handle`, `site_id`, `removed_at`; `Receipt` carries counts, never content. | `crates/server/control/src/handle.rs`, `crates/server/control/src/migration.rs`, `crates/server/control/src/receipt.rs`, 0022 |
+| `Handle::RESERVED` holds 26 infrastructure names; the brand list is the owner's and is not there. A `tombstone` table has `handle`, `site_id`, `removed_at`; `Receipt` carries counts, never content. | `crates/server/control/src/handle.rs`, `crates/server/control/src/migration.rs`, `crates/server/control/src/receipt.rs`, 0022 |
 | `watch`'s `Heads` is a trait whose comment says a Worker's fetch is not `Send`; the adapter `crates/server/watch/git` uses `gix` over rustls (0072), which is not a Worker dependency; `crates/server/watch/worker` is the second adapter, over the Worker's `fetch` (0136). | `crates/server/watch/src/head.rs`, `crates/server/watch/git` |
 | The dashboard `web` is typed view models and a `Screens` trait the edge implements; mounting it, previews, custom domains and linked identities are "not done". | 0053 |
 | Container egress: the build Durable Object starts the Container with `enableInternet: false` and registers outbound intercepts from Rust through `js_sys::Reflect`; the Worker's own `fetch` is the egress policy and attaches the forge credential. Verified in workerd for DO streaming, R2 and the loopback handler; **the container itself never started under `wrangler dev` on this host** (workers-sdk #15394). | 0037, `spikes/workers/README.md` |
@@ -304,7 +304,7 @@ satisfy the same `Nonces` suite, so the choice can be reversed.
 
 ## 8. Handles, domains, budgets, deletion, abuse, previews (what is new)
 
-**Handles (C1).** `Handle::RESERVED` has 25 infrastructure names. M4 adds the brand list (owner
+**Handles (C1).** `Handle::RESERVED` has 26 infrastructure names. M4 adds the brand list (owner
 Q5), a hold on a deleted or renamed handle (default 12 months), and the rule that a verified
 handle is never reclaimed. The `tombstone` table has the handle, the site and the removal time;
 the hold needs a `held_until` and the reason. First claim wins across forges, so the lookup is by

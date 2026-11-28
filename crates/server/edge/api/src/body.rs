@@ -208,6 +208,9 @@ pub struct AddMember {
     pub account: Parsed<control::Id<control::AccountKind>>,
     /// What they may do there.
     pub role: Parsed<control::Role>,
+    /// What the caller calls them in the member list: kept as typed, never looked up.
+    #[serde(default)]
+    pub label: Option<Parsed<control::MemberLabel>>,
 }
 
 /// `PUT /v1/orgs/{org}/members/{account}`.

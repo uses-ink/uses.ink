@@ -62,7 +62,7 @@ impl Build for Scripted {
 
     async fn run(&self, request: &Request, events: &mut impl Events) -> Result<Outcome, build::Error<Broke>> {
         self.seen.borrow_mut().push(request.clone());
-        events.event(Event::Started { build: request.build, trigger: request.trigger });
+        events.event(Event::Started { build: request.build, trigger: request.trigger, reference: None });
         let step = self.steps.borrow_mut().pop_front().unwrap();
         let (outcome, status) = match step {
             Step::Build(text) => {

@@ -14,8 +14,10 @@ Add a person to an organization.
   \e[36m<ACCOUNT>\e[0m  The person's account id
 
 \e[1mOptions\e[0m
-  \e[1m\e[36m    --role\e[0m \e[36m<ROLE>\e[0m  What they may do: owner, admin, writer or reader
-                     \e[2m[default: reader]\e[0m
+  \e[1m\e[36m    --role\e[0m \e[36m<ROLE>\e[0m    What they may do: owner, admin, writer or reader
+                       \e[2m[default: reader]\e[0m
+  \e[1m\e[36m    --label\e[0m \e[36m<LABEL>\e[0m  What to call them in the member list, such as a name:
+                       kept as typed, never looked up
 
 \e[1mAccount\e[0m
   \e[1m\e[36m    --api\e[0m \e[36m<URL>\e[0m          The API's address, `\e[1m\e[36mhttp://host[:port]\e[0m`;

@@ -84,8 +84,8 @@ pub use limits::{Amount, Budget, Limits, Spent};
 pub use listed::{Canonical, Listed};
 pub use migration::{Domain, Remembered, Treed};
 pub use org::{
-    Member, Name as OrgName, NameError as OrgNameError, NewOrg, Org, OrgKey, Orged, Role, Roster, Seated, Standing,
-    UnknownRole,
+    Label as MemberLabel, LabelError as MemberLabelError, Labelled, Member, Name as OrgName, NameError as OrgNameError,
+    NewOrg, Org, OrgKey, Orged, Role, Roster, Seated, Standing, UnknownRole,
 };
 pub use origin::{Origin, OriginError};
 pub use policy::Policy;

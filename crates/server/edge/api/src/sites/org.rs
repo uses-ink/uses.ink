@@ -80,7 +80,8 @@ impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Tran
     pub(crate) async fn member_add(&self, principal: &Principal, body: &[u8]) -> Result<Reply, Fault<P>> {
         let new: AddMember = Unreadable::read(body).map_err(Fault::Body)?;
         let seat = Seat { org: principal.account, by: principal.person, whom: new.account.0 };
-        let member = self.control.add_member(seat, new.role.0, self.clock.now()).await?;
+        let member =
+            self.control.add_labelled(seat, (new.role.0, new.label.map(|label| label.0)), self.clock.now()).await?;
         Self::json(Status::Created, &MemberView::from(&member))
     }
 

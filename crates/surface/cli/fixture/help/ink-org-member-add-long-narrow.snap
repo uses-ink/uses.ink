@@ -15,8 +15,11 @@ Arguments
   <ACCOUNT>  The person's account id
 
 Options
-      --role <ROLE>  What they may do: owner, admin, writer
-                     or reader [default: reader]
+      --role <ROLE>    What they may do: owner, admin,
+                       writer or reader [default: reader]
+      --label <LABEL>  What to call them in the member list,
+                       such as a name: kept as typed, never
+                       looked up
 
 Account
       --api <URL>

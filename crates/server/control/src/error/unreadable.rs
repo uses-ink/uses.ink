@@ -66,6 +66,11 @@ pub enum Unreadable {
         /// Why.
         source: build::RevisionError,
     },
+    /// The column holds a bad member label.
+    Label {
+        /// Why.
+        source: crate::MemberLabelError,
+    },
     /// The `seen` table holds a commit id that is no commit id.
     Commit {
         /// Why.
@@ -91,6 +96,7 @@ impl fmt::Display for Unreadable {
                 write!(out, "column `{column}` holds a repository address that is no longer valid")
             }
             Self::Revision { column, .. } => write!(out, "column `{column}` holds a revision that is no longer valid"),
+            Self::Label { .. } => out.write_str("column `label` holds a bad member label"),
             Self::Commit { .. } => out.write_str("a stored commit id is bad"),
         }
     }
@@ -109,6 +115,7 @@ impl std::error::Error for Unreadable {
             Self::Challenge { source } => Some(source),
             Self::Url { source, .. } => Some(source),
             Self::Revision { source, .. } => Some(source),
+            Self::Label { source } => Some(source),
             Self::Commit { source } => Some(source),
             Self::Locator { .. } => None,
         }

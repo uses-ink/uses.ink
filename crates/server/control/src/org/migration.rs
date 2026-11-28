@@ -4,7 +4,7 @@ use db::{Migration, Statement};
 use sea_query::{ColumnDef, ForeignKey, IdenStatic, Index, Table};
 
 use super::Role;
-use crate::table::{Account, Allowed, Member, Named, Org};
+use crate::table::{Account, Allowed, Member, MemberLabel, Named, Org};
 use crate::typed::Typed;
 
 /// The migration that makes `org` and `member`. An organization is an account with a row in `org`;
@@ -39,6 +39,35 @@ impl Migration for Orged {
                 )
                 .into(),
             Index::create().name(Named::MemberAccount.as_str()).table(Member::Table).col(Member::AccountId).into(),
+        ]
+    }
+}
+
+/// The migration that lets an owner label a member when adding them: one line of what the owner
+/// knows about the person. The control plane keeps no address of an account, so the label is all
+/// a member list can say besides the account id. A label belongs to the seat, and is deleted with it.
+#[derive(Clone, Copy, Debug)]
+pub struct Labelled;
+
+impl Migration for Labelled {
+    const NUMBER: u32 = 312;
+    const NAME: &'static str = "member_label";
+
+    fn statements() -> Vec<Statement> {
+        vec![
+            Table::create()
+                .table(MemberLabel::Table)
+                .col(Typed::text(MemberLabel::OrgId))
+                .col(Typed::text(MemberLabel::AccountId))
+                .col(Typed::text(MemberLabel::Label))
+                .primary_key(Index::create().col(MemberLabel::OrgId).col(MemberLabel::AccountId))
+                .foreign_key(ForeignKey::create().from(MemberLabel::Table, MemberLabel::OrgId).to(Org::Table, Org::Id))
+                .foreign_key(
+                    ForeignKey::create()
+                        .from(MemberLabel::Table, MemberLabel::AccountId)
+                        .to(Account::Table, Account::Id),
+                )
+                .into(),
         ]
     }
 }

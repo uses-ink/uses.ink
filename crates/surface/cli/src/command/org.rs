@@ -3,7 +3,7 @@
 //! approved with a passkey sign-in can have (`ink login --rights ..., members`).
 
 use clap::{Args, Subcommand};
-use control::{AccountKind, Id, OrgName, Role};
+use control::{AccountKind, Id, MemberLabel, OrgName, Role};
 use edge_api::view::{MemberView, OrgMembers, OrgView, Unmembered};
 use hyper::Method;
 use serde::{Deserialize, Serialize};
@@ -86,6 +86,9 @@ pub struct Adding {
     /// What they may do: owner, admin, writer or reader.
     #[arg(long, value_name = "ROLE", default_value = "reader")]
     pub role: Role,
+    /// What to call them in the member list, such as a name: kept as typed, never looked up.
+    #[arg(long, value_name = "LABEL")]
+    pub label: Option<MemberLabel>,
     /// Which server.
     #[command(flatten)]
     pub server: Server,
@@ -134,6 +137,8 @@ struct Naming<'a> {
 struct Seating {
     account: Id<AccountKind>,
     role: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
 }
 
 /// The body of `PUT /v1/orgs/{org}/members/{account}`.
@@ -306,8 +311,12 @@ impl Members {
             }
             Self::Add(adding) => {
                 let calls = adding.server.signed(&Process, preferences)?;
-                let body = serde_json::to_vec(&Seating { account: adding.account, role: adding.role.name() })
-                    .map_err(encoded)?;
+                let body = serde_json::to_vec(&Seating {
+                    account: adding.account,
+                    role: adding.role.name(),
+                    label: adding.label.as_ref().map(ToString::to_string),
+                })
+                .map_err(encoded)?;
                 let path = format!("/v1/orgs/{}/members", adding.org);
                 let member: MemberView = calls.json(Method::POST, &path, body)?;
                 io.result(&Seated(&member))?;
