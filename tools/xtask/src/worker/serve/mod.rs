@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+mod guard;
 mod loopback;
 mod session;
 

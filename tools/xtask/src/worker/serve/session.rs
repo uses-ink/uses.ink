@@ -7,6 +7,7 @@ use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use super::guard::Guard;
 use super::loopback::Loopback;
 use crate::worker::fault::Fault;
 use crate::worker::node::{Crate, Shell};
@@ -18,6 +19,9 @@ pub(super) struct Session {
     lines: Receiver<String>,
     tail: VecDeque<String>,
     pub(super) address: Loopback,
+    /// Stops wrangler's group if this process ends without dropping the session.
+    #[expect(dead_code, reason = "held for its Drop, which waits for the watcher")]
+    guard: Guard,
 }
 
 impl Session {
@@ -52,21 +56,35 @@ impl Session {
             .process_group(0);
         let program = Shell::name(&command);
         let mut child = command.spawn().map_err(|source| Fault::Spawn { program, source })?;
-        let (send, lines) = channel();
-        if let Some(out) = child.stdout.take() {
-            let send = send.clone();
-            std::thread::spawn(move || {
-                BufReader::new(out).lines().map_while(Result::ok).for_each(|line| drop(send.send(line)));
-            });
-        }
-        if let Some(err) = child.stderr.take() {
-            std::thread::spawn(move || {
-                BufReader::new(err).lines().map_while(Result::ok).for_each(|line| drop(send.send(line)));
-            });
-        }
-        let mut session = Self { child, lines, tail: VecDeque::new(), address: Loopback { port } };
+        let guard = Self::watch(&mut child)?;
+        let lines = Self::listen(&mut child);
+        let mut session = Self { child, lines, tail: VecDeque::new(), address: Loopback { port }, guard };
         session.ready()?;
         Ok(session)
+    }
+
+    /// Starts the watcher over `child`'s group; wrangler is stopped, and the failure returned, if it does not start.
+    fn watch(child: &mut Child) -> Result<Guard, Fault> {
+        Guard::start(child.id()).inspect_err(|_| {
+            drop(child.kill());
+            drop(child.wait());
+        })
+    }
+
+    /// The lines `child` writes to either pipe, in the order they arrive.
+    fn listen(child: &mut Child) -> Receiver<String> {
+        let (send, lines) = channel();
+        let pipes: [Option<Box<dyn std::io::Read + Send>>; 2] = [
+            child.stdout.take().map(|out| Box::new(out) as Box<dyn std::io::Read + Send>),
+            child.stderr.take().map(|err| Box::new(err) as Box<dyn std::io::Read + Send>),
+        ];
+        for pipe in pipes.into_iter().flatten() {
+            let send = send.clone();
+            std::thread::spawn(move || {
+                BufReader::new(pipe).lines().map_while(Result::ok).for_each(|line| drop(send.send(line)));
+            });
+        }
+        lines
     }
 
     /// Waits for the line that says the server listens.

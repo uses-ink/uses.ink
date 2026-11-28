@@ -43,6 +43,12 @@ filter = "package(farm) & test(/^tests::/)"
 test-group = "farm"
 slow-timeout = { period = "1s", terminate-after = 1 }
 
+# The guard test starts a process group and a watcher shell, fires the watcher and waits for it to
+# stop the group: tens of milliseconds alone, over 100 ms on a loaded host.
+[[profile.default.overrides]]
+filter = "package(xtask) & test(/^worker::serve::guard::/)"
+slow-timeout = { period = "2s", terminate-after = 1 }
+
 # Fetching starts the machine's `git upload-pack` for every clone and polls the clone's folder
 # while it fills: tens of milliseconds a fetch, and a test fetches up to three times. The binaries
 # that fetch (host-native's `fetch`, and the `source` ones that read through it) have this
