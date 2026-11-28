@@ -5,7 +5,7 @@ use std::time::Duration;
 use model::{AnyDecision, Bytes, DeployId, Diagnostic, Notice, Observed, Version};
 use serde::{Deserialize, Serialize};
 
-use crate::BuildId;
+use crate::{BuildId, Revision};
 
 /// What set a build off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -58,6 +58,10 @@ pub enum Event {
         build: BuildId,
         /// What set it off.
         trigger: Trigger,
+        /// The revision the build asked its git source for, as the site names it: a branch, a tag
+        /// or a commit. None for the repository's default branch and for a source that is no
+        /// repository.
+        reference: Option<Revision>,
     },
     /// The source was read into a snapshot.
     SourceFetched {

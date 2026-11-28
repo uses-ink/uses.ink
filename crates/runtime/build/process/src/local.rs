@@ -92,7 +92,11 @@ impl<B: Blob, R: Remote> Build for Local<B, R> {
 
     async fn run(&self, request: &Request, events: &mut impl Events) -> Result<Outcome, Failure<B::Error>> {
         let started = Instant::now();
-        events.event(Event::Started { build: request.build, trigger: request.trigger });
+        let reference = match &request.source {
+            Source::Git { revision, .. } => revision.clone(),
+            _ => None,
+        };
+        events.event(Event::Started { build: request.build, trigger: request.trigger, reference });
         let span = logging::build!(request.build, request.trigger);
         span.in_scope(
             || logging::info!(name: logging::event::BUILD_START, trigger = logging::Kind::kind(request.trigger)),
