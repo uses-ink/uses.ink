@@ -11,6 +11,9 @@
 //! - an output differs from its golden (insta prints the diff);
 //! - in update mode (`INSTA_UPDATE=always` or `=new`), a golden was written: the run lists
 //!   which, so an update never passes unnoticed. Read them, then run again without it.
+//!   `always` also writes again a golden whose body is right, so its header (`source`,
+//!   `input_file`) is the current one: that is how a stale header is refreshed, and
+//!   `cargo xtask check lint` fails on a stale one.
 //!
 //! [`corpus`] generates the inputs benchmarks read. With the `origin` feature, `origin::Origin`
 //! writes a small git repository for the tests that fetch.
@@ -75,6 +78,9 @@ struct Suite {
     /// The directory, absolute.
     dir: PathBuf,
     update: bool,
+    /// Set by `INSTA_UPDATE=always`: a golden whose body is right is written again, so its header
+    /// is the one the harness writes now (insta leaves the file alone when the body matches).
+    always: bool,
     /// The names compared so far.
     names: Vec<String>,
     failures: Vec<Failure>,
@@ -82,7 +88,9 @@ struct Suite {
 
 impl Suite {
     fn new(dir: &Path) -> Self {
-        let update = std::env::var("INSTA_UPDATE").is_ok_and(|mode| matches!(mode.as_str(), "always" | "new"));
+        let mode = std::env::var("INSTA_UPDATE").unwrap_or_default();
+        let update = matches!(mode.as_str(), "always" | "new");
+        let always = mode == "always";
         let mut failures = Vec::new();
         let dir = match std::env::current_dir() {
             Ok(here) => here.join(dir),
@@ -91,7 +99,7 @@ impl Suite {
                 dir.to_path_buf()
             }
         };
-        let mut suite = Self { dir, update, names: Vec::new(), failures };
+        let mut suite = Self { dir, update, always, names: Vec::new(), failures };
         let pending: Vec<PathBuf> = suite
             .entries()
             .into_iter()
@@ -126,6 +134,17 @@ impl Suite {
         self.dir.join(format!("{name}.{GOLDEN}"))
     }
 
+    /// In `INSTA_UPDATE=always`, deletes a golden whose body is already `output`, so that insta
+    /// writes it again with the current header. A body that differs is left for insta to diff.
+    fn refresh_header(&mut self, golden: &Path, output: &str) {
+        if !self.always || !Written::has_body(golden, output) {
+            return;
+        }
+        if let Err(source) = std::fs::remove_file(golden) {
+            self.failures.push(Failure::Read { path: golden.to_path_buf(), source });
+        }
+    }
+
     /// Compares `output` with the golden of `name` through insta.
     fn compare(&mut self, name: &str, input: Option<&Path>, output: &str) {
         if self.names.iter().any(|n| n == name) {
@@ -139,6 +158,7 @@ impl Suite {
             return;
         }
         let before = Written::of(&golden);
+        self.refresh_header(&golden, output);
         let mut settings = insta::Settings::clone_current();
         settings.set_snapshot_path(&self.dir);
         settings.set_prepend_module_to_snapshot(false);
@@ -185,6 +205,15 @@ struct Written {
 }
 
 impl Written {
+    /// Whether the golden's text after its header is `output`, as insta compares them: line
+    /// endings and trailing whitespace do not count.
+    fn has_body(golden: &Path, output: &str) -> bool {
+        let Ok(text) = std::fs::read_to_string(golden) else { return false };
+        let Some(rest) = text.strip_prefix("---\n") else { return false };
+        let Some((_, body)) = rest.split_once("\n---\n") else { return false };
+        body.replace("\r\n", "\n").trim_end() == output.replace("\r\n", "\n").trim_end()
+    }
+
     fn of(golden: &Path) -> Self {
         let pending = golden.with_extension("snap.new");
         Self { golden: std::fs::read(golden).ok(), pending: std::fs::read(pending).ok() }
