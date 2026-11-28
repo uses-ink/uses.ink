@@ -14,6 +14,7 @@ use crate::build::site::Sites;
 use crate::docs::Prose;
 use crate::error::Error;
 use crate::layout::Layout;
+use crate::plugin::Plugin;
 use crate::report::{Line, Report};
 use crate::worker::{Case, Worker};
 
@@ -111,6 +112,11 @@ impl Gate {
         (Worker(Case::GATE[0]), Worker(Case::GATE[1]), Worker(Case::GATE[2]))
     }
 
+    /// The Obsidian plugin: types, bundle and tests, in node.
+    fn plugin() -> impl Steps {
+        (Plugin,)
+    }
+
     /// Runs the stage, or every stage in order, and reports every failure, then whether all passed.
     pub(crate) fn run(mut self, stage: Option<Stage>) -> Report {
         match stage {
@@ -142,11 +148,13 @@ pub(crate) enum Stage {
     Wasm,
     Sites,
     Worker,
+    Plugin,
 }
 
 impl Stage {
     /// Every stage, in the order the whole gate runs them.
-    pub(crate) const ALL: [Self; 6] = [Self::Lint, Self::Test, Self::Docs, Self::Wasm, Self::Sites, Self::Worker];
+    pub(crate) const ALL: [Self; 7] =
+        [Self::Lint, Self::Test, Self::Docs, Self::Wasm, Self::Sites, Self::Worker, Self::Plugin];
 
     /// Its name on the command line.
     pub(crate) const fn name(self) -> &'static str {
@@ -157,6 +165,7 @@ impl Stage {
             Self::Wasm => "wasm",
             Self::Sites => "sites",
             Self::Worker => "worker",
+            Self::Plugin => "plugin",
         }
     }
 
@@ -169,6 +178,7 @@ impl Stage {
             Self::Wasm => Gate::wasm().run(gate),
             Self::Sites => Gate::sites().run(gate),
             Self::Worker => Gate::worker().run(gate),
+            Self::Plugin => Gate::plugin().run(gate),
         }
     }
 }

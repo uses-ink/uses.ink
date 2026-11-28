@@ -70,6 +70,7 @@ mod docs;
 mod error;
 mod generate;
 mod layout;
+mod plugin;
 mod process;
 mod release;
 mod report;

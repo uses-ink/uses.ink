@@ -40,6 +40,10 @@ pub(crate) enum Error {
         case: crate::worker::Case,
         fault: crate::worker::Fault,
     },
+    /// The plugin's gate that failed.
+    Plugin {
+        fault: crate::worker::Fault,
+    },
     Read {
         path: PathBuf,
         source: std::io::Error,
@@ -190,6 +194,7 @@ impl fmt::Display for Error {
                 write!(out, "no case `{given}`; the cases are {}", Listed(&crate::worker::Case::ALL))
             }
             Self::Worker { case, .. } => write!(out, "worker {case} failed"),
+            Self::Plugin { .. } => out.write_str("the Obsidian plugin's checks failed"),
             Self::Target { given } if given.is_empty() => {
                 write!(out, "no target given; the targets are {}", Listed(&crate::shoot::Target::ALL))
             }
@@ -280,7 +285,7 @@ impl std::error::Error for Error {
             | Self::Step { source, .. }
             | Self::Site { source, .. } => Some(source),
             Self::Root(lost) => lost.source(),
-            Self::Worker { fault, .. } => Some(fault),
+            Self::Worker { fault, .. } | Self::Plugin { fault } => Some(fault),
             Self::Released { fault, .. } => Some(fault),
             Self::Shot { fault, .. } => Some(fault),
             Self::Smoked { fault, .. } => Some(fault),

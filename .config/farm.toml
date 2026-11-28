@@ -67,6 +67,15 @@ golden = true
 # whole tree but prose counts.
 inputs = ["**", "!docs/**", "!PRODUCT.md"]
 
+[job.plugin]
+run = "cargo xtask check plugin"
+golden = true
+# The Obsidian plugin (decision 0332): `npm ci`, `tsc`, esbuild and `node --test` in
+# `plugins/obsidian`. It needs node 26 and npm, which only the x86_64 build hosts have, so a host
+# without them (`here`) must be left out with `--host`. It reads the plugin, the BLAKE3 file it shares
+# with the dashboard's upload page, and the vectors the Rust test writes for it.
+inputs = ["plugins/obsidian/**", "crates/surface/web/src/blake3.js", "tools/xtask/**", "/Cargo.toml", ".cargo/**"]
+
 # `farm test` measures the change from `base` (default: where the workspace left `main`). A changed
 # path inside a crate affects that crate and its dependents; `Cargo.toml`, `Cargo.lock`,
 # `rust-toolchain.toml`, `deny.toml`, `.config/**` and `.cargo/**` affect all; so does a path in no

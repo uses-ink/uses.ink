@@ -20,6 +20,7 @@ use crate::report::Report;
 
 pub(crate) use case::Case;
 pub(crate) use fault::Fault;
+pub(crate) use node::Shell;
 
 /// One case of the Worker runs, as a step of the gate.
 #[derive(Debug, Clone, Copy)]
