@@ -16,6 +16,7 @@ unspliced::css! {
     .hero { display: grid; }
     .end { display: flex; }
     .say { margin: 0; }
+    .nav { display: flex; }
     .ask { display: grid; }
     .field { display: block; }
     .go { margin: 0; }

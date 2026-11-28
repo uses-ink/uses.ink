@@ -11,7 +11,7 @@ use model::{Block, Branch, Heading, Page, PageKind, Site, When};
 use unspliced::keyword::AriaCurrent;
 use unspliced::{Class, HERE, Halt, Id, Lazy, Render, Sink, Split, Url, html};
 
-use crate::document::{Source, Unwritten, Writer};
+use crate::document::{Opening, Source, Unwritten, Writer};
 use crate::notebook::{Notebook, hand};
 use crate::style::quiet;
 use crate::tokens::{Flow, Look, Navigation, Tokens};
@@ -54,7 +54,8 @@ impl fmt::Display for Title<'_> {
 impl<H: Highlight> Layout<'_, H> {
     /// Whether the page needs the title as its heading: not when its text starts with one.
     fn is_titled(&self) -> bool {
-        !matches!(self.source.page.body.blocks.first(), Some(Block::Heading { level, .. }) if level.get() == 1)
+        let (_, blocks) = Opening::links(&self.source.page.body.blocks);
+        !matches!(blocks.first(), Some(Block::Heading { level, .. }) if level.get() == 1)
     }
 
     /// Whether the page is drawn with the site's folders, its outline and its neighbours.
