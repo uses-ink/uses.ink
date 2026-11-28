@@ -41,7 +41,7 @@ impl<A: Answers> Calls<A> {
             cookie: text("cookie").map(String::into_bytes),
             origin: text("origin"),
             site: text("sec-fetch-site"),
-            headers: Self::hook_headers(headers, &path),
+            headers: Self::read_headers(headers, &path),
             source: text("cf-connecting-ip").and_then(|address| address.parse().ok()),
             body: Self::read(incoming, limit).await?,
             path,
@@ -49,10 +49,12 @@ impl<A: Answers> Calls<A> {
         Self::response(&self.api.answer(&request).await)
     }
 
-    /// The headers a forge's webhook is read by, and none for any other route.
-    fn hook_headers(headers: &Headers, path: &str) -> Vec<(String, String)> {
+    /// The headers a forge's webhook is read by; on any other route only `If-None-Match`, which a
+    /// served file answers with a 304 when the copy held is current.
+    fn read_headers(headers: &Headers, path: &str) -> Vec<(String, String)> {
         if !path.starts_with(edge_api::HOOKS) {
-            return Vec::new();
+            let held = headers.get("if-none-match").ok().flatten();
+            return held.map(|value| ("if-none-match".to_owned(), value)).into_iter().collect();
         }
         headers.entries().filter(|(name, _)| !matches!(name.as_str(), "authorization" | "cookie")).collect()
     }
