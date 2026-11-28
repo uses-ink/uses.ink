@@ -570,6 +570,7 @@ impl Message<'_> {
                 )
             }
             Problem::AuthSessionMissing => write!(out, "no session of yours has that id"),
+            Problem::AuthSessionLabel => write!(out, "that is no name for a session"),
             Problem::AuthRateLimited => {
                 write!(out, "too many requests from this source in a short time")
             }
@@ -937,6 +938,7 @@ impl Fix<'_> {
             Problem::AuthPasskeyLabel => true,
             Problem::AuthRelyingPartyChanged { .. } => true,
             Problem::AuthSessionMissing => true,
+            Problem::AuthSessionLabel => true,
             Problem::AuthRateLimited => true,
             Problem::AuthStepUpRequired => true,
             Problem::AuthRecoveryRefused => true,
@@ -1419,7 +1421,7 @@ impl Fix<'_> {
                 write!(out, "add the person to the organization first, or check the account id")
             }
             Problem::OrgOwnerLast { .. } => {
-                write!(out, "make another member an owner first, then change or remove this one")
+                write!(out, "make another member an owner first, then change, remove or leave as this one")
             }
             Problem::OrgRoleDenied { .. } => {
                 write!(out, "ask an owner of the organization, or an admin when the member is not an owner")
@@ -1575,6 +1577,9 @@ impl Fix<'_> {
                 )
             }
             Problem::AuthSessionMissing => write!(out, "reload the list of sessions"),
+            Problem::AuthSessionLabel => {
+                write!(out, "give one printable line of at most 64 characters, or null to take the name away")
+            }
             Problem::AuthRateLimited => {
                 write!(out, "wait the seconds in the Retry-After header, then try again")
             }

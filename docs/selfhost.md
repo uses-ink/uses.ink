@@ -233,31 +233,42 @@ $ docker logs ink | grep 'admin link'      # open it, give an address, sign in
 $ ink login --api https://api.example.org  # prints a code and a fingerprint, and waits
 ```
 
-`ink login` without `--data` asks for approval: it prints a code and a fingerprint, and waits. The
-dashboard has no page that approves one yet. The address `ink login` prints, `/v1/approve/<code>`,
-answers a `GET` from a signed-in browser with JSON about the request, and the approval is a `POST` to
-it with the fingerprint, from the dashboard's own origin and the session of the first-run link:
+`ink login` without `--data` asks for approval: it prints a code and a fingerprint, and waits. Open the
+address it prints, `/approve/<code>` on the dashboard, signed in as the owner. The page shows the key's
+label, its reach and its fingerprint, and asks for the fingerprint your terminal printed (decision 0262).
+Compare them, type it, and approve. The key is a device key of the owner account (it lives 180 days).
+Without a browser the API has the same two steps: a `GET` of `/v1/approve/<code>` answers JSON about the
+request, and the approval is a `POST` to it with the fingerprint, from the dashboard's own origin and the
+session of the first-run link:
 
 ```
 $ curl -b jar -H 'Origin: https://api.example.org' -H 'Content-Type: application/json' \
     -d '{"fingerprint":"ABCD-EFGH-IJ"}' https://api.example.org/v1/approve/<code>
 ```
 
-Compare the fingerprint with the one `ink login` printed first. The key is a device key of the owner
-account (it lives 180 days). `ink login --data <folder>` is for a data folder you can write on the
-machine you run `ink` on. After approval, `ink init` and `ink push` into the container worked, and
-the site was served by its host name.
+A wrong fingerprint is `409`, a body that is not that JSON is `400` with `auth.approval.malformed`, and a code
+that is not found counts toward the guess limit that closes enrolling for a minute. `ink login --data <folder>`
+is for a data folder you can write on the machine you run `ink` on. After approval, `ink init` and `ink push`
+into the container worked, and the site was served by its host name.
 
-The gap, as it is now. `ink login` tells the person to open the address it prints, and that address
-is not a page: the dashboard has no route that shows the key's label and fingerprint and asks for
-the comparison, and a `GET` of `/v1/approve/<code>` answers JSON. What a page has to do is already
-on the API: `GET /v1/approve/<code>` for the label and fingerprint (session cookie required, no
-signature), and `POST` of `{"fingerprint": ...}`, with `Origin` equal to the dashboard's address, to
-approve. A body that is not that JSON is refused with `400` and the code `auth.approval.malformed`,
-and the wrong fingerprint with `409`. Two more things to fix with the page: the message `ink login`
-prints says to open the address and approve there, which is false until the page exists, and a code
-that is not found counts toward the guess limit that closes enrolling for a minute, so a page must
-not probe codes.
+A deploy key for an organization's site is approved on the same page. When the person is in an
+organization, the page offers `Give the key to`: themself or one of their organizations. The fingerprint
+check is the same, the API checks that the person is a member and gives the key no more than their role
+holds, and the key then belongs to the organization (decision 0303).
+
+**Lost the first-run link.** The link is shown once. `ink serve --data <folder> --admin-link` makes a fresh
+single-use link for the owner, prints it and exits, without serving (decision 0301). Give the same `--origin` the
+server runs with, so the link points at it. It does not refuse because a session exists: whoever can read the
+data folder can already sign in as its owner. The start report says so on the line after `admin link`.
+
+**Watching a build.** A build that runs shows what it has said so far on its dashboard page, which asks again
+every three seconds, and `ink logs` prints the events and follows the build to its end (decision 0300). The
+server keeps the last `--live-builds` builds (default 16) and `--live-events` events of each (default 5000) in
+memory; a restart forgets a running build's events, and the stored log is read once the build ends.
+
+**Sessions and organizations on the Account screen.** Each session can be given a name and shows when it was
+last used (decision 0302). A person leaves an organization with a form there, or with `ink org leave`, and the
+last owner cannot (decision 0304).
 
 - The image's healthcheck asks `/healthz` on `127.0.0.1`, which answers `200` only for a host no site
   has (decision 0051), so it works with sites and an API host of any name.

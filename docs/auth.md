@@ -487,8 +487,9 @@ After a passkey login the server makes a session.
   (register a passkey, approve a device or deploy key, change recovery, start deletion of an
   account) needs a passkey assertion within the last 5 minutes. A step-up **replaces the session id**
   (new cookie), as does sign-in (no fixation).
-- **Revocation and the list**: the account page lists sessions (label such as "Firefox on Linux",
-  created, last used as a date, "this one") and ends any of them. Ending a session deletes its row.
+- **Revocation and the list**: the account page lists sessions (a label the person typed, such as "work
+  laptop", set by `PUT /v1/sessions/{id}`, decision 0302; created, last used as a date, "this one") and ends any of
+  them. The server records no user agent, so the label is the person's note and never a fact. Ending a session deletes its row.
   Removing a passkey ends the sessions that were made with it. Section 9 lists the other events that
   end every session.
 - **What is not stored**: IP address and the full user agent. The label is a short class parsed at
@@ -538,6 +539,12 @@ It works once, for 24 hours (`--admin-ttl`), and only while there is no account.
 - The token goes through `Link`'s `Debug` of `Link(<redacted>)` (the `signin` agent's type) and the
   server's access log records the route (`/welcome/..`), not the token. The response sets
   `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+
+**A lost first-run link.** The link is shown once and its digest is all the database holds, so it cannot be
+shown again. `ink serve --data <folder> --admin-link` (decision 0301) makes a new single-use link for the
+owner and exits: a sign-in link for the owner's address when there is one, else a new first-run link that
+replaces the old. It does not refuse because a session exists, since whoever reads the data folder holds the
+database already.
 
 **The LAN case.** `http://192.168.1.20:8080` is not a secure context and an IP address cannot be a
 relying party id (WebAuthn needs a domain, 11), so passkeys do not work there at all. The first-run

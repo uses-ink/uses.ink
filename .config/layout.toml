@@ -454,6 +454,11 @@ reason = "kept for decisions in flight on other branches; the painted look took 
 
 [[decisions.gap]]
 first = "0291"
+last = "0299"
+reason = "kept for decisions in flight on other branches; the self-host gaps took 0300"
+
+[[decisions.gap]]
+first = "0305"
 last = "0309"
 reason = "kept for decisions in flight on other branches; the mock finish took 0310"
 

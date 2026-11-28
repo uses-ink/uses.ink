@@ -1123,6 +1123,9 @@ pub enum Problem {
     /// `auth.session.missing`: no session of yours has that id
     #[serde(rename = "auth.session.missing")]
     AuthSessionMissing,
+    /// `auth.session.label`: that is no name for a session
+    #[serde(rename = "auth.session.label")]
+    AuthSessionLabel,
     /// `auth.rate.limited`: too many requests from this source in a short time
     #[serde(rename = "auth.rate.limited")]
     AuthRateLimited,
@@ -1321,6 +1324,7 @@ impl Problem {
         "auth.passkey.label",
         "auth.relying-party.changed",
         "auth.session.missing",
+        "auth.session.label",
         "auth.rate.limited",
         "auth.step-up.required",
         "auth.recovery.refused",
@@ -1511,6 +1515,7 @@ impl Problem {
             Self::AuthPasskeyLabel => "auth.passkey.label",
             Self::AuthRelyingPartyChanged { .. } => "auth.relying-party.changed",
             Self::AuthSessionMissing => "auth.session.missing",
+            Self::AuthSessionLabel => "auth.session.label",
             Self::AuthRateLimited => "auth.rate.limited",
             Self::AuthStepUpRequired => "auth.step-up.required",
             Self::AuthRecoveryRefused => "auth.recovery.refused",
@@ -1702,6 +1707,7 @@ impl Problem {
             Self::AuthPasskeyLabel => Severity::Error,
             Self::AuthRelyingPartyChanged { .. } => Severity::Error,
             Self::AuthSessionMissing => Severity::Error,
+            Self::AuthSessionLabel => Severity::Error,
             Self::AuthRateLimited => Severity::Error,
             Self::AuthStepUpRequired => Severity::Error,
             Self::AuthRecoveryRefused => Severity::Error,
@@ -1893,6 +1899,7 @@ impl Problem {
             Self::AuthPasskeyLabel => Fault::Author,
             Self::AuthRelyingPartyChanged { .. } => Fault::Operator,
             Self::AuthSessionMissing => Fault::Author,
+            Self::AuthSessionLabel => Fault::Author,
             Self::AuthRateLimited => Fault::Author,
             Self::AuthStepUpRequired => Fault::Author,
             Self::AuthRecoveryRefused => Fault::Source,
@@ -2694,6 +2701,7 @@ impl From<&Problem> for Coded {
                 vec![Field::from(was.clone()), Field::from(now.clone()), Field::from(*passkeys)],
             ),
             Problem::AuthSessionMissing => Coded::new("auth.session.missing", vec![]),
+            Problem::AuthSessionLabel => Coded::new("auth.session.label", vec![]),
             Problem::AuthRateLimited => Coded::new("auth.rate.limited", vec![]),
             Problem::AuthStepUpRequired => Coded::new("auth.step-up.required", vec![]),
             Problem::AuthRecoveryRefused => Coded::new("auth.recovery.refused", vec![]),
@@ -2918,6 +2926,7 @@ impl TryFrom<Coded> for Problem {
                 Self::AuthRelyingPartyChanged { was: fields.next()?, now: fields.next()?, passkeys: fields.next()? }
             }
             "auth.session.missing" => Self::AuthSessionMissing,
+            "auth.session.label" => Self::AuthSessionLabel,
             "auth.rate.limited" => Self::AuthRateLimited,
             "auth.step-up.required" => Self::AuthStepUpRequired,
             "auth.recovery.refused" => Self::AuthRecoveryRefused,

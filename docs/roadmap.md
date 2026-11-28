@@ -302,8 +302,10 @@ freeze.
   off), through a `pin` table that keeps the branch and the commit seen (migration 308); `ink preview list|remove`
   and `DELETE /v1/sites/{site}/previews/{label}` read and end them (0102). Organizations are reachable: `ink org
   create|list|member add|remove|role|list`, `--org` on the site verbs, `/v1/orgs` routes that act as the organization
-  (0103), a typed name and a roster for org deploy keys (0104), and four forms on the Account screen (0105). Left: a
-  leave verb, and an org choice on the dashboard's approve page.
+  (0103), a typed name and a roster for org deploy keys (0104), and four forms on the Account screen (0105), a leave verb
+  with the last-owner refusal (0304) and an org choice on the dashboard's approve page (0303). A running
+  build is read live on its dashboard page, by `ink logs` and `ink status` (0300), a lost first-run link is made
+  again by `ink serve --admin-link` (0301), and a session can be named (0302).
 - `ink:authority-github` (GitHub App, webhooks, commit statuses), `ink:authority-email`,
   `ink:authority-dns`. Built against fakes and recorded fixtures: the GitHub authority (the App's installation
   proves a repo, installation tokens made per call and never stored, signed webhooks with a replay window,

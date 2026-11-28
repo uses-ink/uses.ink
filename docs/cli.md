@@ -74,7 +74,7 @@ ink
 │  ├─ check, c               read the folder, report diagnostics, write nothing
 │  ├─ build, b               build into an output folder, print the deploy id
 │  ├─ preview                build in memory, serve on 127.0.0.1
-│  └─ serve                  serve a built deploy as production does
+│  └─ serve                  serve a built deploy as production does (--admin-link: a fresh first-run link)
 ├─ Understand
 │  ├─ explain [PATH]         the decisions behind the site or one file
 │  │    └─ --why CODE        replay one decision's ladder
@@ -86,11 +86,12 @@ ink
 │  ├─ abuse                  the operator's group: list reports, suspend, reinstate
 │  ├─ domain                 a group: add, list, prove, remove custom domains
 │  ├─ repo                   a group: claim, prove, rotate, list, release the repository whose pushes build the site
-│  ├─ org                    a group: create, list, and member list|add|remove|role
+│  ├─ org                    a group: create, list, leave, and member list|add|remove|role
 │  ├─ preview list|remove    the previews of branches a server built (bare `preview` serves locally)
 │  ├─ push                   send the folder, start a deploy
 │  ├─ status                 what is live, what is building
 │  ├─ watch [BUILD]          follow a build to its end
+│  ├─ logs [BUILD]           what a build said, as it says it
 │  ├─ deploy                 a group
 │  │    ├─ list              history, newest first       (alias: ink deploys)
 │  │    ├─ show <DEPLOY>     log, diagnostics, decision changes
@@ -696,6 +697,14 @@ seconds, so a script that captures the report must treat it as a secret and not 
 Sign-in mail printed by `--mail stdout` goes to stdout, and to stderr under `--json` so the document stays
 one document.
 
+A first-run link that was lost is made again by `ink serve --data <folder> --admin-link` (decision 0301): it
+prints a fresh single-use link for the owner on stdout (`uses.admin-link/v1` with `--json`, with `link`, `valid`
+in seconds and `kind`, `first-run` or `sign-in`) and the block of the start on stderr, and exits without serving.
+It needs `--data`, takes the same `--origin` and `--addr` as the server so the link points at it, and does not
+refuse when a session exists. A start that made no link says so and names the flag on the next line. The limits
+of what a running build keeps for the dashboard and `ink logs` are `--live-builds` (16) and `--live-events` (5000),
+rows of the Limits section; `0` is refused by name.
+
 ```text
 $ ink serve --data ./state --upload-bytes 536870912
 http://127.0.0.1:8080
@@ -755,6 +764,19 @@ A line is never narrower than its head, the time, the level and the component, w
 move to the next line; on a narrower terminal the line overflows rather than lose the time or the level.
 `--log-format json` (and `--json`) write one object a line with stable names, `time`, `level`, `component`,
 `event`, `message`, `fields`, and `causes` and `fix` when there are any, and no colour.
+
+### `ink logs`
+
+Built (decision 0300). `ink logs [BUILD]` reads what a build said, one line for each event: the event's name in the
+colour of what it means (`finished` green when it succeeded, `refused` red, a diagnostic yellow) and its facts dim
+after it as `key=value`, each cut to a line. The lines are the result, on stdout, so the command pipes; where the
+build is, and how it ended, is a stage line on stderr. Without a build it reads the one that runs or is queued, or
+else the latest. It polls once a second (`--poll`) while the build runs, for at most `--wait` seconds (300), and
+`--no-wait` stops after what the build has said so far. With `--json` it prints `uses.logs/v1` when it stops:
+`build`, `open` (the build had not ended), `cut` (events the server did not keep) and `events`. `ink watch` and `ink
+push` print the same lines on stderr as the build says them, and `ink status` adds a `doing` row with the last
+event of a running build. A server that keeps nothing for a build (it restarted) says nothing until the build ends,
+and then the stored log is read.
 
 ### `ink status` and `ink deploy list`
 
@@ -881,7 +903,7 @@ Unchanged in shape; extended in coverage. The contract:
 Schemas, kept exactly: `uses.build/v2`, `uses.check/v1`, `uses.explain/v2`, `uses.trace/v1`,
 `uses.select/v1`, `uses.error/v1`, `uses.event/v1`. `ink serve` prints `uses.serve/v2` (decision 0210; v1 was the
 address and the mode, which v2 keeps). New: `uses.progress/v1`, `uses.push/v1`,
-`uses.watch/v1`, `uses.status/v1`, `uses.link/v1` (init) and `uses.export/v1`. A command not yet
+`uses.watch/v1`, `uses.logs/v1`, `uses.admin-link/v1`, `uses.org-left/v1`, `uses.status/v1`, `uses.link/v1` (init) and `uses.export/v1`. A command not yet
 built names its schema when it is built, as `uses.<command>/v1`.
 
 **Where text and JSON share one model.** Each block type implements two traits: `Render` (it
