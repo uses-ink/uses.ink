@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use super::super::fault::Fault;
+use super::serve::Served;
 use crate::process::Process;
 
 /// What `ink org create --json` answers, as far as the run needs it.
@@ -228,9 +229,45 @@ impl Rig {
         let made = self.run(&dir, &["org", "create", "Garden club", "--json"])?;
         let org: Made = serde_json::from_str(made.lines().last().unwrap_or_default())
             .map_err(|source| Fault::Json { what: "org", source })?;
-        self.run(&dir, &["org", "member", "add", &org.id, &ann, "--role", "writer"])?;
+        self.run(&dir, &["org", "member", "add", &org.id, &ann, "--role", "writer", "--label", "Ann Okafor"])?;
         let newcomer = self.ask("bo@example.org", 3)?;
-        Ok(Planted { owner, newcomer })
+        let (approve, asking) = self.request()?;
+        Ok(Planted { owner, newcomer, approve, asking: Some(asking) })
+    }
+
+    /// A machine that asks for a key and waits: the path of the page that approves it, and the
+    /// process, which the run stops with the servers.
+    fn request(&self) -> Result<(String, Served), Fault> {
+        let (home, log) = (self.home.join("tablet"), self.home.join("tablet.log"));
+        std::fs::create_dir_all(&home).map_err(|source| Fault::File { path: home.clone(), source })?;
+        let mut command = Command::new(&self.ink);
+        command
+            .arg("-C")
+            .arg(&home)
+            .args(["login", "--label", "tablet", "--poll", "1", "--wait", "600"])
+            .env_clear()
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", home.join("config"))
+            .env("INK_API", format!("http://{}", self.audience()))
+            .env("INK_TIMEOUT", "20")
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+        let asking = Served::watch(command, &log)?;
+        let start = Instant::now();
+        loop {
+            let said = asking.said();
+            let found = said
+                .split_whitespace()
+                .map(|word| word.trim_matches(|c: char| matches!(c, ',' | ')' | '(' | ';' | '<' | '>' | '"')))
+                .find_map(|word| word.find("/approve/").and_then(|at| word.get(at..)))
+                .map(str::to_owned);
+            if let Some(path) = found {
+                return Ok((path, asking));
+            }
+            if start.elapsed() > Self::PATIENCE {
+                return Err(Fault::Mail { count: 0, seconds: Self::PATIENCE.as_secs(), log: said });
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 
@@ -241,4 +278,8 @@ pub(crate) struct Planted {
     pub(crate) owner: String,
     /// The newcomer's: a mail link of an account with no site.
     pub(crate) newcomer: String,
+    /// The page that approves the key a machine is asking for.
+    pub(crate) approve: String,
+    /// The machine that asked, which waits until the run ends.
+    pub(crate) asking: Option<Served>,
 }

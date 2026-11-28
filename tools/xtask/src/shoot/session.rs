@@ -117,7 +117,7 @@ impl Session {
     }
 
     /// The pictures of the dashboard and the sign-ins they need, after the data is planted.
-    fn views(planted: Planted) -> (Vec<Shot>, Vec<Login>) {
+    fn views(planted: &Planted) -> (Vec<Shot>, Vec<Login>) {
         let base = format!("http://api.localhost:{}", Self::DASH);
         let shot = |name: &str, route: &str, login: Option<&str>| Shot {
             name: format!("dash-{name}"),
@@ -133,12 +133,13 @@ impl Session {
             shot("deploys", "/diary/deploys", Some("owner")),
             shot("settings", "/diary/settings", Some("owner")),
             shot("account", "/account", Some("owner")),
+            shot("approve", &planted.approve, Some("owner")),
             Shot { status: 404, ..shot("error-404", "/nobody-here", Some("owner")) },
             shot("fresh", "/account", Some("newcomer")),
         ];
         let logins = vec![
-            Login { name: "owner".to_owned(), url: planted.owner },
-            Login { name: "newcomer".to_owned(), url: planted.newcomer },
+            Login { name: "owner".to_owned(), url: planted.owner.clone() },
+            Login { name: "newcomer".to_owned(), url: planted.newcomer.clone() },
         ];
         (shots, logins)
     }
@@ -171,12 +172,15 @@ impl Session {
             .arg(&data)
             .args(rig.flags());
         self.servers.add(Served::start(command, "dashboard", address, &log)?);
-        let planted = rig.plant(&data)?;
+        let mut planted = rig.plant(&data)?;
+        if let Some(asking) = planted.asking.take() {
+            self.servers.add(asking);
+        }
         Self::say(
             report,
             "planted: a site with three deploys, a domain claim, an organization with a member".to_owned(),
         );
-        let (shots, logins) = Self::views(planted);
+        let (shots, logins) = Self::views(&planted);
         self.finish_as(report, shots, Setting { serve: None, logins })
     }
 

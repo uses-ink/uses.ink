@@ -47,8 +47,22 @@ impl Served {
         Err(Fault::Unready { name, seconds: Self::PATIENCE.as_secs(), log: served.said() })
     }
 
+    /// Starts `command` with its output in `log` and returns at once: a process that listens on
+    /// nothing, which the run reads the log of.
+    pub(crate) fn watch(mut command: Command, log: &Path) -> Result<Self, Fault> {
+        let file = |source| Fault::File { path: log.to_path_buf(), source };
+        if let Some(dir) = log.parent() {
+            std::fs::create_dir_all(dir).map_err(file)?;
+        }
+        let output = std::fs::File::create(log).map_err(file)?;
+        command.stdin(Stdio::null()).stdout(output.try_clone().map_err(file)?).stderr(output);
+        let program = command.get_program().to_string_lossy().into_owned();
+        let child = command.spawn().map_err(|source| Fault::Spawn { program, source })?;
+        Ok(Self { child, log: log.to_path_buf() })
+    }
+
     /// What the server printed, as far as it can be read.
-    fn said(&self) -> String {
+    pub(crate) fn said(&self) -> String {
         match std::fs::read(&self.log) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(error) => format!("(its log {} cannot be read: {error})", self.log.display()),
