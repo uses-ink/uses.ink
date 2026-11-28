@@ -153,6 +153,14 @@ fn a_delivery_that_is_not_what_it_says_is_refused_the_same_way() {
     // a repository no site proved answers as a bad signature does
     let stranger = world.push("d-2", OTHER, OTHER_SIG);
     assert_eq!((stranger.0, stranger.1["problem"].as_str()), (Status::Unauthorized, Some("hook.signature.invalid")));
+    // no signature header at all is the same answer, to the byte, for a followed repository and
+    // for one that is not
+    let bare = |body: &[u8]| {
+        world.deliver("github", &[("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "d-9")], body)
+    };
+    assert_eq!(bare(PUSH), bare(OTHER));
+    assert_eq!((bare(PUSH).0, bare(PUSH).1["problem"].as_str().map(str::to_owned)), (Status::Unauthorized, Some("hook.signature.invalid".to_owned())));
+    assert_eq!(bare(PUSH).1, bad.1);
     let mut tampered = PUSH.to_vec();
     tampered.push(b' ');
     assert_eq!(world.push("d-3", &tampered, PUSH_SIG).0, Status::Unauthorized);

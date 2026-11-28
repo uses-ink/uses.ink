@@ -54,8 +54,9 @@ enum Declined<P: Ports> {
     Large(u64),
     /// The forge crate refused it.
     Refused(Refused),
-    /// No proven repository is named by the delivery: answered as a bad signature is, so a
-    /// stranger cannot tell which repositories are followed.
+    /// No proven repository is named by the delivery, or the delivery of a followed one carries
+    /// no signature: both are answered as a bad signature is, so a stranger cannot tell which
+    /// repositories are followed.
     Unfollowed,
     /// The delivery id was seen.
     Replayed,
@@ -205,6 +206,21 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
         }
     }
 
+    /// What a forge crate's refusal comes to. A delivery with no signature header is answered as
+    /// one with a bad signature, which is what an unfollowed repository gets: the forge crate says
+    /// the header is missing, and that would tell a stranger the repository is followed.
+    fn masked(forge: Forge, refused: Refused) -> Declined<P> {
+        let signing: &[&str] = match forge {
+            Forge::Github => &[Github::SIGNATURE],
+            Forge::Forgejo => &[Forgejo::SIGNATURE.0, Forgejo::SIGNATURE.1],
+            Forge::Gitlab => &[Gitlab::TOKEN],
+        };
+        match refused {
+            Refused::Missing { header } if signing.contains(&header) => Declined::Unfollowed,
+            other => Declined::Refused(other),
+        }
+    }
+
     async fn take(&self, request: &Request) -> Result<(Forge, Told), Declined<P>> {
         let forge: Forge = request.path.strip_prefix(HOOKS).unwrap_or_default().parse().map_err(Declined::Forge)?;
         if request.method != Method::Post {
@@ -225,7 +241,8 @@ impl<P: Ports + 'static, N: Nonces, K: Clock, D: Draw> Hooks<P, N, K, D> {
         let plain = self.control.hook_secret(&claim).await.map_err(Declined::Control)?;
         let secret = Secret::new(plain.expose().to_vec());
         let now = self.clocks.0.now();
-        let received = self.verify(forge, (&repo, secret), (&headers, body, now)).map_err(Declined::Refused)?;
+        let received =
+            self.verify(forge, (&repo, secret), (&headers, body, now)).map_err(|refused| Self::masked(forge, refused))?;
         self.remember(forge, (&repo, &headers), now).await?;
         let told = match received {
             Received::Ignored(ignored) => Told { outcome: "ignored", build: None, why: Some(ignored.to_string()) },
