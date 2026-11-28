@@ -420,6 +420,7 @@ impl Order {
             &[
                 "freehand",
                 "uses-ink-build",
+                "uses-ink-config",
                 "uses-ink-control",
                 "uses-ink-diag",
                 "uses-ink-engine",
