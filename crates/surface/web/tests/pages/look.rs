@@ -41,6 +41,10 @@ fn every_page_names_every_file_it_borrows_and_each_is_served() {
             if asset == Asset::Face && !page.contains("href=\"/account\"") {
                 continue;
             }
+            // the flag is a figure of the hello of a site's page alone
+            if asset == Asset::Flag && !page.contains("class=\"look-hello\"") {
+                continue;
+            }
             assert!(page.contains(asset.path()), "{name}: {}", asset.path());
         }
     }
@@ -286,8 +290,12 @@ fn the_frames_keep_their_corners_and_stretch_only_their_sides_with_no_gap_in_a_l
     assert!(frame.contains("border-image-repeat:stretch"), "{frame}");
     let small = sheet.rule("input[type=\"text\"],");
     assert!(small.contains("outline-small.svg") && small.contains("border-image-slice:12;"), "{small}");
-    // a line stretched along its length keeps its pixels only when it is not snapped to the grid
-    for asset in Asset::ALL.into_iter().filter(|asset| asset.medium() == Medium::Image && *asset != Asset::Mark) {
+    // a line stretched along its length keeps its pixels only when it is not snapped to the grid; the
+    // mark and the flag are figures, drawn at their size and never stretched
+    for asset in Asset::ALL
+        .into_iter()
+        .filter(|asset| asset.medium() == Medium::Image && !matches!(asset, Asset::Mark | Asset::Flag))
+    {
         let svg = String::from_utf8(asset.bytes().into_owned()).unwrap();
         assert!(!svg.contains("crispEdges"), "{} would lose rows of a stretched line", asset.path());
     }
