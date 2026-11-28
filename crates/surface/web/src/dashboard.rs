@@ -102,6 +102,15 @@ pub trait Screens {
         id: Id<control::SessionKind>,
     ) -> impl Future<Output = Result<(), Failure>>;
 
+    /// Names one of the account's sessions, or takes its name away when `label` is empty. A
+    /// session that is another account's, has ended or never was is [`Failure::Unrouted`].
+    fn name_session(
+        &self,
+        who: Id<AccountKind>,
+        id: Id<control::SessionKind>,
+        label: &str,
+    ) -> impl Future<Output = Result<(), Failure>>;
+
     /// Asks for a sign-in link to be sent to `address`. The answer is the same whether or not the
     /// address has an account.
     fn ask(&self, address: &str) -> impl Future<Output = Result<(), Failure>>;
@@ -300,6 +309,10 @@ impl<S: Screens> Dashboard<S> {
             }),
             Route::EndSession(id) => {
                 screens.end_session(who, *id).await?;
+                Ok(Reply::see(Path::account()))
+            }
+            Route::NameSession(id, label) => {
+                screens.name_session(who, *id, label).await?;
                 Ok(Reply::see(Path::account()))
             }
             Route::Seat(change) => {

@@ -165,6 +165,16 @@ pub enum Session {
     RevokedAt,
 }
 
+/// `session_label`: what a person calls a session, such as the device it is on. A session has at
+/// most one, and the row ends with the session.
+#[derive(Clone, Copy, Debug, IdenStatic)]
+#[iden = "session_label"]
+pub enum SessionLabel {
+    Table,
+    SessionId,
+    Label,
+}
+
 /// `passkey`: a WebAuthn credential of an account.
 #[derive(Clone, Copy, Debug, IdenStatic)]
 #[iden = "passkey"]

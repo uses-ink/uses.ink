@@ -108,6 +108,9 @@ pub enum Route {
     Act(Handle, Action),
     /// A form posted to `/account/sessions/<id>`: end one of the person's sessions.
     EndSession(Id<SessionKind>),
+    /// A form posted to `/account/labels/<id>`: name one of the person's sessions, or take its name
+    /// away with an empty name.
+    NameSession(Id<SessionKind>, String),
     /// A form posted to `/account/orgs`, `members`, `roles`, `removals` or `leaves`: make an
     /// organization, change who is in one, or leave one.
     Seat(Seating),
@@ -138,6 +141,13 @@ impl Route {
             (Some("account"), None, None) => get(Self::Account),
             (Some("account"), Some(name @ ("orgs" | "members" | "roles" | "removals" | "leaves")), None) => match request.method {
                 Method::Post => Seating::read(name, &request.body).map(Self::Seat),
+                Method::Get => Err(Failure::Method { used: Method::Get }),
+            },
+            (Some("account"), Some("labels"), Some(id)) => match request.method {
+                Method::Post => Ok(Self::NameSession(
+                    Segment(id).session()?,
+                    request.body.value(Field::Label).unwrap_or_default().trim().to_owned(),
+                )),
                 Method::Get => Err(Failure::Method { used: Method::Get }),
             },
             (Some("account"), Some("sessions"), Some(id)) => match request.method {
@@ -210,6 +220,7 @@ impl Route {
             | Self::Script
             | Self::Asset(_)
             | Self::EndSession(_)
+            | Self::NameSession(..)
             | Self::Seat(_)
             | Self::Home
             | Self::Ask(_)
@@ -235,7 +246,7 @@ impl Route {
             Self::Understood(..) | Self::Why(..) => Some(Screen::Understood),
             Self::Deploys(_) | Self::Build(..) => Some(Screen::Deploys),
             Self::Settings(_) => Some(Screen::Settings),
-            Self::Account | Self::EndSession(_) | Self::Seat(_) => Some(Screen::Account),
+            Self::Account | Self::EndSession(_) | Self::NameSession(..) | Self::Seat(_) => Some(Screen::Account),
             Self::Approve(_) | Self::Decide(..) => Some(Screen::Elsewhere),
             Self::Export(_)
             | Self::Act(..)
@@ -298,6 +309,11 @@ impl Path {
     /// `leaves`.
     pub fn seat(change: &'static str) -> Self {
         Self(format!("/account/{change}"))
+    }
+
+    /// The path a form posts to name the session `id`.
+    pub fn label(id: Id<SessionKind>) -> Self {
+        Self(format!("/account/labels/{id}"))
     }
 
     /// The path a form posts to end the session `id`.

@@ -1029,7 +1029,7 @@ severity = "error"
 fault = "author"
 fields = { id = "text" }
 message = "{id} would have no owner left"
-fix = "make another member an owner first, then change or remove this one"
+fix = "make another member an owner first, then change, remove or leave as this one"
 
 [diagnostic."org.role.denied"]
 severity = "error"
@@ -1497,6 +1497,12 @@ severity = "error"
 fault = "author"
 message = "no session of yours has that id"
 fix = "reload the list of sessions"
+
+[diagnostic."auth.session.label"]
+severity = "error"
+fault = "author"
+message = "that is no name for a session"
+fix = "give one printable line of at most 64 characters, or null to take the name away"
 
 [diagnostic."auth.rate.limited"]
 severity = "error"

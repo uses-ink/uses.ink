@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+use control::{AccountKind, Id};
+
 use crate::Failure;
 use crate::failure::{FieldError, Unrouted};
 use crate::form::{Field, Form};
@@ -80,6 +82,10 @@ impl fmt::Display for Fingerprint {
 pub enum Verdict {
     /// Give the key, naming the fingerprint they compared.
     Allow(Fingerprint),
+    /// Give the key, naming the fingerprint they compared, to an organization whose site it
+    /// deploys. The API checks that the person is a member and gives the key no more than their
+    /// role holds (decision 0303).
+    Give(Fingerprint, Id<AccountKind>),
     /// Turn it down.
     Deny,
 }
@@ -91,9 +97,15 @@ impl Verdict {
             return Ok(Self::Deny);
         }
         let typed = body.need(Field::Fingerprint)?;
-        Fingerprint::parse(typed)
-            .map(Self::Allow)
-            .ok_or(Failure::Invalid { field: Field::Fingerprint, source: FieldError::Fingerprint })
+        let print = Fingerprint::parse(typed)
+            .ok_or(Failure::Invalid { field: Field::Fingerprint, source: FieldError::Fingerprint })?;
+        match body.value(Field::Org).map(str::trim).filter(|text| !text.is_empty()) {
+            None => Ok(Self::Allow(print)),
+            Some(text) => text
+                .parse()
+                .map(|org| Self::Give(print, org))
+                .map_err(|source| Failure::Invalid { field: Field::Org, source: FieldError::Account(source) }),
+        }
     }
 }
 
@@ -122,5 +134,16 @@ mod test {
         let typed = Form::from("fingerprint=AAAA-BBBB-CC");
         assert!(matches!(Verdict::read(false, &typed), Ok(Verdict::Allow(_))));
         assert!(Verdict::read(false, &Form::from("fingerprint=%20")).is_err());
+    }
+
+    #[test]
+    fn an_organization_chosen_gives_the_key_to_it_and_a_bad_id_is_refused() {
+        let org = "0a".repeat(16);
+        let chosen = Form::from(format!("fingerprint=AAAA-BBBB-CC&org={org}").as_str());
+        assert!(matches!(Verdict::read(false, &chosen), Ok(Verdict::Give(..))));
+        let me = Form::from("fingerprint=AAAA-BBBB-CC&org=");
+        assert!(matches!(Verdict::read(false, &me), Ok(Verdict::Allow(_))), "an empty choice is the person");
+        let bad = Form::from("fingerprint=AAAA-BBBB-CC&org=nope");
+        assert!(matches!(Verdict::read(false, &bad), Err(Failure::Invalid { field: Field::Org, .. })));
     }
 }

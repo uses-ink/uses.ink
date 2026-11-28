@@ -249,3 +249,90 @@ fn a_member_leaves_an_organization_and_its_last_owner_cannot() {
     let listed = machine.ink(&["org", "list"]);
     assert!(listed.said().contains("You are in no organizations"), "{}", listed.said());
 }
+
+/// Starts `ink key add --site` on `machine` and returns what it waits on: the process, the
+/// fingerprint it printed and the code of its approval page.
+fn asking(machine: &Machine<'_>, site: &str, label: &str) -> (rig::Waiting, String, String) {
+    let key = machine.home.join(format!("{label}.key"));
+    let waiting = machine.start(&[
+        "key",
+        "add",
+        "--site",
+        site,
+        "--label",
+        label,
+        "--out",
+        key.to_str().unwrap(),
+        "--poll",
+        "1",
+        "--wait",
+        "30",
+    ]);
+    let fingerprint = waiting.until("fingerprint").split_whitespace().last().unwrap().to_owned();
+    let asked = waiting.until("/approve/");
+    let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    (waiting, fingerprint, code)
+}
+
+#[test]
+fn a_deploy_key_is_given_to_an_organization_on_the_approval_page_with_the_same_fingerprint_check() {
+    let server = Server::start("orgs-approve", &["--signup", "open", "--site-ttl", "0"]);
+    let machine = operator(&server);
+    let (ann, ann_id) = person(&server, "ann@example.org", 2);
+    let (bob, _) = person(&server, "bob@example.org", 3);
+    let made = machine.ink(&["org", "create", "Garden club", "--json"]);
+    let org = made.json()["id"].as_str().unwrap().to_owned();
+    let added = machine.ink(&["org", "member", "add", &org, &ann_id, "--role", "writer"]);
+    assert_eq!(added.code, 0, "{}", added.said());
+    machine.write("index.md", "# Club\n");
+    let init = machine.ink(&["init", "--org", &org, "--handle", "club", "--json"]);
+    assert_eq!(init.code, 0, "{}", init.said());
+    let site = init.json()["site"].as_str().unwrap().to_owned();
+    let mut ci = server.machine("ci");
+    ci.dir = machine.dir.clone();
+
+    // the page offers the person's organizations for a deploy key, and a stranger has none to offer
+    let (waiting, fingerprint, code) = asking(&ci, &site, "ci");
+    let page = format!("/approve/{code}");
+    let seen = ann.send(("GET", &page), "");
+    assert_eq!(seen.status(), "200", "{}", seen.text);
+    assert!(seen.body().contains("<select name=\"org\">") && seen.body().contains("Garden club"), "{}", seen.body());
+    assert!(seen.body().contains(&org), "{}", seen.body());
+    let strange = bob.send(("GET", &page), "");
+    assert_eq!(strange.status(), "200", "{}", strange.text);
+    assert!(!strange.body().contains("name=\"org\""), "a person in no organization is offered none: {}", strange.body());
+
+    // the fingerprint is checked as it is for a device key: a wrong one gives nothing away
+    let wrong = ann.send(("POST", &page), &format!("fingerprint=AAAA-BBBB-CC&org={org}"));
+    assert_eq!(wrong.status(), "409", "{}", wrong.text);
+    // a person who is not a member cannot give the key to the organization, whatever they post
+    let forged = bob.send(("POST", &page), &format!("fingerprint={fingerprint}&org={org}"));
+    assert_eq!(forged.status(), "404", "{}", forged.text);
+    assert!(forged.body().contains("org.member.unknown"), "{}", forged.body());
+    let bad = ann.send(("POST", &page), &format!("fingerprint={fingerprint}&org=nope"));
+    assert_eq!(bad.status(), "400", "{}", bad.text);
+    let foreign = ann.send_with(
+        ("POST", &page),
+        &[("Origin", "http://evil.example")],
+        &format!("fingerprint={fingerprint}&org={org}"),
+    );
+    assert_eq!(foreign.status(), "403", "{}", foreign.text);
+
+    let given = ann.send(("POST", &page), &format!("fingerprint={fingerprint}&org={org}"));
+    assert_eq!(given.status(), "200", "{}{}", given.text, server.said());
+    assert!(given.body().contains("Approved"), "{}", given.body());
+    let (done, said) = waiting.finish();
+    assert_eq!(done, 0, "{said}");
+    let operator_key = keyed::Keyed::operator(&server.data, &server.audience);
+    let keys_path = format!("/v1/orgs/{org}/keys");
+    let auth = operator_key.sign("GET", &keys_path, b"");
+    let keys = server.once(("GET", &keys_path), &[("Authorization", auth.as_str())], "");
+    assert_eq!(keys.json()["items"].as_array().unwrap().len(), 1, "the key is the organization's: {}", keys.text);
+
+    // a second request is turned down on the same page
+    let (waiting, _, code) = asking(&ci, &site, "second");
+    let denied = ann.send(("POST", &format!("/approve/{code}/deny")), "");
+    assert_eq!(denied.status(), "200", "{}", denied.text);
+    let (done, _) = waiting.finish();
+    assert_ne!(done, 0, "a denied key is not enrolled");
+}

@@ -4,7 +4,7 @@ use db::{Migration, Statement};
 use sea_query::{ColumnDef, ForeignKey, IdenStatic, Index, Table};
 
 use super::{Purpose, Sort};
-use control_rows::table::{Account, Allowed, Challenge, Factor, Named, Session};
+use control_rows::table::{Account, Allowed, Challenge, Factor, Named, Session, SessionLabel};
 use control_rows::typed::Typed;
 
 /// The migration that makes the tables of signing in: `factor`, `challenge` and `session`. Only
@@ -86,6 +86,27 @@ impl Entry {
                 .into(),
             Index::create().name(Named::SessionAccount.as_str()).table(Session::Table).col(Session::AccountId).into(),
             Index::create().name(Named::SessionExpires.as_str()).table(Session::Table).col(Session::ExpiresAt).into(),
+        ]
+    }
+}
+
+/// The migration that lets a person name a session: one line, such as the device it is on. The
+/// row has no foreign key to the session, because an ended session is deleted by a sweep that
+/// removes its name first.
+#[derive(Clone, Copy, Debug)]
+pub struct Naming;
+
+impl Migration for Naming {
+    const NUMBER: u32 = 330;
+    const NAME: &'static str = "session_label";
+
+    fn statements() -> Vec<Statement> {
+        vec![
+            Table::create()
+                .table(SessionLabel::Table)
+                .col(ColumnDef::new(SessionLabel::SessionId).text().not_null().primary_key())
+                .col(Typed::text(SessionLabel::Label))
+                .into(),
         ]
     }
 }

@@ -9,6 +9,8 @@ use jiff::Timestamp;
 use unspliced::keyword::{ButtonType, InputType};
 use unspliced::{Halt, Render, Sink, html};
 
+use control::{AccountKind, Id};
+
 use crate::approve::UserCode;
 use crate::escaped::Escaped;
 use crate::route::Path;
@@ -47,9 +49,17 @@ pub struct Pending {
     pub asked: Timestamp,
     /// What time it is, for the times said as how long ago.
     pub now: Timestamp,
+    /// The organizations the person is in, which a deploy key may be given to instead of them.
+    pub orgs: Vec<(Id<AccountKind>, String)>,
 }
 
 impl Pending {
+    /// The same page offering to give a deploy key to one of `orgs` instead of the person.
+    #[must_use]
+    pub fn with_orgs(self, orgs: Vec<(Id<AccountKind>, String)>) -> Self {
+        Self { orgs, ..self }
+    }
+
     /// The page for the request `code` names.
     pub fn new(
         code: UserCode,
@@ -57,7 +67,7 @@ impl Pending {
         reach: Reach,
         times: (Timestamp, Timestamp),
     ) -> Self {
-        Self { frame: Frame::elsewhere(), code, label, fingerprint, reach, asked: times.0, now: times.1 }
+        Self { frame: Frame::elsewhere(), code, label, fingerprint, reach, asked: times.0, now: times.1, orgs: Vec::new() }
     }
 }
 
@@ -86,6 +96,7 @@ impl View for Pending {
             (Post { to: &allow, name: "Approve", body: html! {
                 div.look::STACK {
                     label { "Type the fingerprint your terminal printed" input type=(InputType::Text) name="fingerprint" autocomplete="off" required maxlength="64"; }
+                    (Owners(self))
                     button.look::MAIN type=(ButtonType::Submit) { "Approve" }
                 }
             } })
@@ -93,6 +104,29 @@ impl View for Pending {
                 button.look::DANGER type=(ButtonType::Submit) { "Deny" }
             } })
             p.look::HINT { "Approving needs a passkey sign-in from the last few minutes. If there is none, the next page says so and what to do." }
+        }
+        .render(out)
+    }
+}
+
+/// The choice of who gets a deploy key: the person, or an organization they are in. A device key
+/// is always the person's, so it has no choice.
+#[derive(Clone, Copy, Debug)]
+struct Owners<'a>(&'a Pending);
+
+impl Render for Owners<'_> {
+    fn render(&self, out: &mut dyn Sink) -> Result<(), Halt> {
+        let wants = self.0.reach.kind == "deploy" && !self.0.orgs.is_empty();
+        html! {
+            @if wants {
+                label { "Give the key to"
+                    select name="org" {
+                        option value="" { "me" }
+                        @for (id, name) in &self.0.orgs { option value=(Escaped(id.to_string())) { (Escaped(name)) } }
+                    }
+                }
+                p.look::HINT { "A key given to an organization belongs to it and outlives you, with no more than your role there holds." }
+            }
         }
         .render(out)
     }

@@ -6,7 +6,7 @@ use mail::Address;
 use sea_query::{Expr, ExprTrait, IntoTableRef, Order, Query};
 
 use super::{
-    Audit, Context, Digest, Drawn, Entered, Error, Factor, Issued, Passed, Pending, Presented, Proof, Purpose, Refused,
+    Audit, Context, Digest, Drawn, Entered, Error, Factor, Issued, Label, Passed, Pending, Presented, Proof, Purpose, Refused,
     Relinked, Requested, Session, Settings, Sort, Ttl,
 };
 use control_rows::fields::Fields;
@@ -566,6 +566,59 @@ impl<D: Db> SignIn<D> {
         Ok(rows.iter().map(Session::try_from).collect::<Result<_, _>>()?)
     }
 
+    /// Names one of an account's live sessions, or takes its name away with `None`. `false` when
+    /// the account has no live session with that id.
+    pub async fn name(
+        &self,
+        account: Id<AccountKind>,
+        (id, label): (Id<SessionKind>, Option<&Label>),
+        now: Timestamp,
+    ) -> Result<bool, Error<D::Error>> {
+        let mine = self.sessions(account, now).await?;
+        if !mine.iter().any(|session| session.id == id) {
+            return Ok(false);
+        }
+        let clear = Query::delete()
+            .from_table(table::SessionLabel::Table)
+            .and_where(Expr::col(table::SessionLabel::SessionId).eq(id.to_string()))
+            .to_owned();
+        let mut steps = vec![clear.into()];
+        if let Some(label) = label {
+            let insert = Query::insert()
+                .into_table(table::SessionLabel::Table)
+                .columns([table::SessionLabel::SessionId, table::SessionLabel::Label])
+                .values([Expr::val(id.to_string()), Expr::val(label.as_str())])?
+                .to_owned();
+            steps.push(insert.into());
+        }
+        self.db.batch(steps).await?;
+        Ok(true)
+    }
+
+    /// The names of an account's sessions, by session id. A session with no name has no entry.
+    pub async fn names(&self, account: Id<AccountKind>) -> Result<Vec<(Id<SessionKind>, String)>, Error<D::Error>> {
+        let select = Query::select()
+            .columns([
+                (table::SessionLabel::Table, table::SessionLabel::SessionId),
+                (table::SessionLabel::Table, table::SessionLabel::Label),
+            ])
+            .from(table::SessionLabel::Table)
+            .inner_join(
+                table::Session::Table,
+                Expr::col((table::SessionLabel::Table, table::SessionLabel::SessionId))
+                    .equals((table::Session::Table, table::Session::Id)),
+            )
+            .and_where(Expr::col((table::Session::Table, table::Session::AccountId)).eq(account.to_string()))
+            .to_owned();
+        let rows = self.db.rows(select.into()).await?;
+        let mut named = Vec::new();
+        for row in &rows {
+            let fields = Fields(row);
+            named.push((fields.id(table::SessionLabel::SessionId)?, fields.text(table::SessionLabel::Label)?));
+        }
+        Ok(named)
+    }
+
     /// What an account can sign in with.
     pub async fn factors(&self, account: Id<AccountKind>) -> Result<Vec<Factor>, Error<D::Error>> {
         let select = Query::select()
@@ -593,11 +646,20 @@ impl<D: Db> SignIn<D> {
             .and_where(Expr::col(table::Challenge::ExpiresAt).lt(now.as_millisecond()))
             .and_where(Expr::col(table::Challenge::Slot).is_null())
             .to_owned();
+        let ended = Query::select()
+            .column(table::Session::Id)
+            .from(table::Session::Table)
+            .and_where(Expr::col(table::Session::ExpiresAt).lt(now.as_millisecond()))
+            .to_owned();
+        let names = Query::delete()
+            .from_table(table::SessionLabel::Table)
+            .and_where(Expr::col(table::SessionLabel::SessionId).in_subquery(ended))
+            .to_owned();
         let sessions = Query::delete()
             .from_table(table::Session::Table)
             .and_where(Expr::col(table::Session::ExpiresAt).lt(now.as_millisecond()))
             .to_owned();
-        self.db.batch(vec![links.into(), sessions.into()]).await?;
+        self.db.batch(vec![links.into(), names.into(), sessions.into()]).await?;
         Ok(())
     }
 }

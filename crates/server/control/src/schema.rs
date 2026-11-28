@@ -33,6 +33,7 @@ impl Schema {
             .with::<Condemned>()?
             .with::<Reproved>()?
             .with::<Bound>()?
-            .with::<Labelled>()
+            .with::<Labelled>()?
+            .with::<signin::Naming>()
     }
 }

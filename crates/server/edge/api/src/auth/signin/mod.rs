@@ -12,7 +12,8 @@
 //! | `POST /v1/login/{token}` | Uses the link. `200` with the session's description in the body and its secret in `Set-Cookie` only, which is `HttpOnly`. The first-run link also takes `{"address"}` to give the owner's account. |
 //! | `GET /v1/session` | The session of the cookie. `401` otherwise. |
 //! | `DELETE /v1/session` | Ends it and clears the cookie. |
-//! | `GET /v1/sessions` | The account's live sessions, newest first, with the asking one marked `current`. No secret is in it. |
+//! | `GET /v1/sessions` | The account's live sessions, newest first, with the asking one marked `current` and each one's `label` when it has one. No secret is in it. |
+//! | `PUT /v1/sessions/{id}` | Names one of the account's sessions with `{"label": "laptop"}`, or takes the name away with `{"label": null}`. A name is one printable line of at most 64 characters, else `400 auth.session.label`. `404` as for a revoke. |
 //! | `DELETE /v1/sessions/{id}` | Ends one of the account's sessions by its id. `404` for an id that is another account's, ended or never made. Ending the asking one clears the cookie. |
 //!
 //! **Enumeration.** The answer to `POST /v1/login` is one value of one type, built before the
@@ -121,6 +122,8 @@ pub enum Step<E> {
     Anonymous,
     /// The account has no live session with that id.
     Missing,
+    /// The text is no session name.
+    Label(control::signin::LabelError),
     /// The session has not been proved with a passkey recently enough to approve a key.
     Stale {
         /// How recent a passkey sign-in must be.
@@ -152,6 +155,7 @@ impl<E> std::fmt::Display for Step<E> {
             Self::Origin => out.write_str("the request did not come from this dashboard"),
             Self::Anonymous => out.write_str("sign in on the dashboard: this route reads the session cookie"),
             Self::Missing => out.write_str("the account has no live session with that id"),
+            Self::Label(error) => error.fmt(out),
             Self::Stale { window } => write!(out, "this change needs a passkey sign-in within the last {window}"),
             Self::Draw(_) => out.write_str("no random bytes were available"),
             Self::Sign(error) => error.fmt(out),
@@ -175,6 +179,7 @@ impl<E: std::error::Error + 'static> std::error::Error for Step<E> {
             Self::Sign(source) => Some(source),
             Self::Json(source) => Some(source),
             Self::Seat(source) => Some(source),
+            Self::Label(source) => Some(source),
             Self::Route
             | Self::Orgless
             | Self::Large { .. }
@@ -201,6 +206,7 @@ impl<E: std::error::Error + 'static> Step<E> {
             Self::Origin => "auth.origin.refused",
             Self::Anonymous => "unauthorized",
             Self::Missing => "auth.session.missing",
+            Self::Label(_) => "auth.session.label",
             Self::Stale { .. } => "auth.step-up.required",
             Self::Draw(_) => "random",
             Self::Json(_) => "json",
@@ -226,7 +232,7 @@ impl<E: std::error::Error + 'static> Step<E> {
             | Self::Seat(control::Seated::NotMember { .. })
             | Self::Sign(Error::Refused(Refused::Unusable)) => Status::NotFound,
             Self::Method(_) => Status::MethodNotAllowed,
-            Self::Body(_) | Self::Approval(_) => Status::BadRequest,
+            Self::Body(_) | Self::Approval(_) | Self::Label(_) => Status::BadRequest,
             Self::Large { .. } => Status::TooLarge,
             Self::Limited(_) | Self::Closed(_) => Status::TooMany,
             Self::Keys(refused) => Turned(refused).status(),
@@ -342,18 +348,32 @@ struct Stepped {
     fresh: bool,
 }
 
+/// A session named, or not any more.
+#[derive(Debug, Serialize)]
+struct Named {
+    label: Option<String>,
+}
+
 /// A session ended.
 #[derive(Debug, Serialize)]
 struct Ended {
     ended: bool,
 }
 
-/// A session of the account's list: what [`Shown`] says, and whether it is the one asking.
+/// A session of the account's list: what [`Shown`] says, whether it is the one asking, and what
+/// the person called it.
 #[derive(Debug, Serialize)]
 struct Listed {
     #[serde(flatten)]
     shown: Shown,
     current: bool,
+    label: Option<String>,
+}
+
+/// The body of `PUT /v1/sessions/{id}`: the name, or `null` to take it away.
+#[derive(Debug, serde::Deserialize)]
+struct Naming {
+    label: Option<String>,
 }
 
 impl<E> Step<E> {
@@ -432,6 +452,7 @@ impl<D: Db, K: Clock, R: Draw> Door<D, K, R> {
             Enter::Fresh => self.stepped(request).await,
             Enter::Sessions => self.sessions(request).await,
             Enter::Revoke(id) => self.revoke(request, id).await,
+            Enter::Naming(id) => self.naming(request, id, body).await,
             Enter::Seeing(code) => self.seeing(request, code).await,
             Enter::Approving(code) => self.approving(request, code, body).await,
             Enter::Declining(code) => self.declining(request, code).await,
@@ -532,11 +553,36 @@ impl<D: Db, K: Clock, R: Draw> Door<D, K, R> {
         let proof = self.held(request).ok_or(Step::Anonymous)?;
         let current = self.entry.resolve(&proof, now).await.map_err(Step::Sign)?.ok_or(Step::Anonymous)?;
         let live = self.entry.sessions(current.account, now).await.map_err(Step::Sign)?;
+        let names = self.entry.names(current.account).await.map_err(Step::Sign)?;
         let listed: Vec<Listed> = live
             .iter()
-            .map(|session| Listed { shown: Shown::from(session), current: session.id == current.id })
+            .map(|session| Listed {
+                shown: Shown::from(session),
+                current: session.id == current.id,
+                label: names.iter().find(|(id, _)| *id == session.id).map(|(_, label)| label.clone()),
+            })
             .collect();
         Self::json(Status::Ok, &listed)
+    }
+
+    /// Names one of the account's sessions, or takes its name away (`{"label": null}`). Another
+    /// account's session, an ended one and an id that names nothing are one answer.
+    async fn naming(
+        &self,
+        request: &Request,
+        id: Option<control::Id<control::SessionKind>>,
+        body: &[u8],
+    ) -> Result<Reply, Step<D::Error>> {
+        let now = self.clock.now();
+        let proof = self.held(request).ok_or(Step::Anonymous)?;
+        let current = self.entry.resolve(&proof, now).await.map_err(Step::Sign)?.ok_or(Step::Anonymous)?;
+        let id = id.ok_or(Step::Missing)?;
+        let asked = Unreadable::read::<Naming>(body).map_err(Step::Body)?;
+        let label = asked.label.as_deref().map(control::signin::Label::parse).transpose().map_err(Step::Label)?;
+        if !self.entry.name(current.account, (id, label.as_ref()), now).await.map_err(Step::Sign)? {
+            return Err(Step::Missing);
+        }
+        Self::json(Status::Ok, &Named { label: asked.label })
     }
 
     /// Ends one of the account's sessions. Another account's session, an ended one and an id that

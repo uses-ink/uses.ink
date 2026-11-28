@@ -18,6 +18,7 @@ mod audit;
 mod challenge;
 mod error;
 mod factor;
+mod label;
 mod migration;
 mod proof;
 mod session;
@@ -30,7 +31,8 @@ pub use challenge::{Entered, Issued, Pending, Presented, Purpose, Relinked, Requ
 pub use control_rows::{Digest, NotDigest};
 pub use error::{Error, Refused};
 pub use factor::{Credential, Factor, Sort};
-pub use migration::Entry;
+pub use label::{Label, LabelError};
+pub use migration::{Entry, Naming};
 pub use proof::{Context, Drawn, Proof, ProofError};
 pub use session::{Passed, Session};
 pub use settings::{Ends, Expiry, Settings, Signup, UnknownSignup};

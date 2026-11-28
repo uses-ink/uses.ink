@@ -52,6 +52,8 @@ struct Listed {
     created: Timestamp,
     seen: Timestamp,
     current: bool,
+    #[serde(default)]
+    label: Option<String>,
 }
 
 /// A passkey as `GET /v1/passkeys` lists it.
@@ -477,7 +479,7 @@ impl<A: Answers> Screens for Browser<'_, A> {
         let mut sessions = Vec::new();
         for listed in self.json::<Vec<Listed>>("/v1/sessions").await? {
             let id: Id<SessionKind> = listed.id.parse().map_err(|source| Said::unread(&source))?;
-            sessions.push(view::Seen { id, created: listed.created, seen: listed.seen, current: listed.current });
+            sessions.push(view::Seen { id, created: listed.created, seen: listed.seen, current: listed.current, label: listed.label });
         }
         let passkeys = self
             .json::<Vec<Passkey>>("/v1/passkeys")
@@ -504,8 +506,8 @@ impl<A: Answers> Screens for Browser<'_, A> {
         self.seated(who, change).await
     }
 
-    async fn pending(&self, _who: Id<AccountKind>, code: &UserCode) -> Result<view::Pending, Failure> {
-        self.approval_of(code).await
+    async fn pending(&self, who: Id<AccountKind>, code: &UserCode) -> Result<view::Pending, Failure> {
+        self.approval_of(who, code).await
     }
 
     async fn decide(
@@ -515,6 +517,17 @@ impl<A: Answers> Screens for Browser<'_, A> {
         verdict: &Verdict,
     ) -> Result<view::Settled, Failure> {
         self.approval_given(code, verdict).await
+    }
+
+    async fn name_session(&self, _who: Id<AccountKind>, id: Id<SessionKind>, label: &str) -> Result<(), Failure> {
+        let body = serde_json::to_vec(&serde_json::json!({ "label": (!label.is_empty()).then_some(label) }))
+            .map_err(|source| Said::unread(&source))?;
+        let reply = self.call(Method::Put, &format!("/v1/sessions/{id}"), body).await;
+        match reply.status {
+            Status::Ok => Ok(()),
+            Status::NotFound => Err(Failure::Unrouted { source: Unrouted::Path }),
+            _ => Err(Said::failure(&reply)),
+        }
     }
 
     async fn end_session(&self, _who: Id<AccountKind>, id: Id<SessionKind>) -> Result<(), Failure> {

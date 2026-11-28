@@ -32,6 +32,8 @@ pub enum Enter {
     /// `DELETE /v1/sessions/{id}`: end one of the account's sessions. An id that is no id is
     /// `None`, and is answered as an id that names nothing.
     Revoke(Option<Id<SessionKind>>),
+    /// `PUT /v1/sessions/{id}`: name one of the account's sessions, or take its name away.
+    Naming(Option<Id<SessionKind>>),
     /// `GET /v1/approve/{code}`: what a person is asked to approve: the fingerprint, the label
     /// and the rights. The code is the 8 letters the requester shows.
     Seeing(Option<UserCode>),
@@ -104,7 +106,7 @@ impl Enter {
             ],
             (Self::FRESH, _) => vec![(Method::Get, Self::Fresh)],
             (Self::SESSIONS, None) => vec![(Method::Get, Self::Sessions)],
-            (Self::SESSIONS, Some(_)) => vec![(Method::Delete, Self::Revoke(id()))],
+            (Self::SESSIONS, Some(_)) => vec![(Method::Delete, Self::Revoke(id())), (Method::Put, Self::Naming(id()))],
             (Self::LOGIN, None) => vec![(Method::Post, Self::Ask)],
             (Self::LOGIN, Some(_)) => vec![(Method::Get, Self::Look(proof())), (Method::Post, Self::Redeem(proof()))],
             _ => vec![(Method::Get, Self::Show), (Method::Delete, Self::End)],

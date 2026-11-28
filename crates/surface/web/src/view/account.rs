@@ -191,7 +191,6 @@ impl Account {
     /// One organization: who is in it, and the forms to add, regrade and remove.
     fn organization(joined: &Joined, out: &mut dyn Sink) -> Result<(), Halt> {
         let (add, regrade, remove) = (Path::seat("members"), Path::seat("roles"), Path::seat("removals"));
-        let leave = Path::seat("leaves");
         let id = joined.id.to_string();
         let org = id.as_str();
         html! {
@@ -226,16 +225,7 @@ impl Account {
                         }
                     } })
                 }
-                details {
-                    summary { "Leave " (Escaped(&joined.name)) }
-                    p { "You lose your role there. The keys you approved for it stay with it. The last owner cannot leave: make another member an owner first." }
-                    (Post { to: &leave, name: "Leave the organization", body: html! {
-                        div.look::DANGER {
-                            input type=(InputType::Hidden) name="org" value=(org);
-                            button.look::DANGER type=(ButtonType::Submit) { "Leave " (Escaped(&joined.name)) }
-                        }
-                    } })
-                }
+                (Leaving(joined))
             }
         }
         .render(out)
@@ -264,6 +254,31 @@ impl Account {
                         }
                     } }) }
                 }
+            }
+        }
+        .render(out)
+    }
+}
+
+/// The form that leaves an organization, folded away until it is wanted.
+#[derive(Clone, Copy, Debug)]
+struct Leaving<'a>(&'a Joined);
+
+impl Render for Leaving<'_> {
+    fn render(&self, out: &mut dyn Sink) -> Result<(), Halt> {
+        let (joined, leave) = (self.0, Path::seat("leaves"));
+        let id = joined.id.to_string();
+        let org = id.as_str();
+        html! {
+            details {
+                summary { "Leave " (Escaped(&joined.name)) }
+                p { "You lose your role there. The keys you approved for it stay with it. The last owner cannot leave: make another member an owner first." }
+                (Post { to: &leave, name: "Leave the organization", body: html! {
+                    div.look::DANGER {
+                        input type=(InputType::Hidden) name="org" value=(org);
+                        button.look::DANGER type=(ButtonType::Submit) { "Leave " (Escaped(&joined.name)) }
+                    }
+                } })
             }
         }
         .render(out)

@@ -2,10 +2,11 @@
 //! this page is, and a button to end any other. Ending is a plain form post, so it needs no script.
 
 use jiff::Timestamp;
-use unspliced::keyword::ButtonType;
+use unspliced::keyword::{ButtonType, InputType};
 use unspliced::{Halt, Lazy, Render, Sink, html};
 
 use crate::route::Path;
+use crate::escaped::Escaped;
 use crate::style::look;
 use crate::view::block::{Post, Stamp};
 
@@ -21,6 +22,8 @@ pub struct Seen {
     pub seen: Timestamp,
     /// Whether this page was asked for with it.
     pub current: bool,
+    /// What the person calls it, such as the device it is on.
+    pub label: Option<String>,
 }
 
 /// The sessions section of the Account screen.
@@ -45,9 +48,15 @@ impl Render for Section<'_> {
 
 impl Section<'_> {
     fn row(seen: &Seen, out: &mut dyn Sink) -> Result<(), Halt> {
-        let to = Path::session(seen.id);
+        let (to, naming) = (Path::session(seen.id), Path::label(seen.id));
+        let shown = seen.label.as_deref().unwrap_or_default();
         html! {
+            @if let Some(label) = &seen.label { strong { (Escaped(label)) } " " }
             "Began " (Stamp(seen.created)) ", last used " (Stamp(seen.seen))
+            (Post { to: &naming, name: "Name this session", body: html! {
+                label { "Name " input type=(InputType::Text) name="label" value=(Escaped(shown)) autocomplete="off" maxlength="64"; }
+                button type=(ButtonType::Submit) { "Save name" }
+            } })
             @if seen.current {
                 strong { " This session." }
             } @else {
