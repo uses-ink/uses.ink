@@ -138,6 +138,14 @@ fn the_owner_signs_in_pushes_a_folder_and_sees_the_deploy_and_its_build() {
     let second = machine.ink(&["push", "--wait", "30", "--json"]);
     assert_eq!(second.code, 0, "{}{}{}", second.out, second.err, server.said());
     assert_ne!(second.json()["deploy"].as_str().unwrap(), deploy);
+    // what the second push did, in the page's words: where it came from, how long ago, what it changed
+    let site = owner.send(("GET", "/diary"), "");
+    assert!(site.body().contains("from an upload"), "the live deploy says where it came from: {}", site.body());
+    assert!(site.body().contains("just now"), "and when, as people say it: {}", site.body());
+    assert!(site.body().contains("edited "), "and what it changed against the first: {}", site.body());
+    assert!(site.body().contains("1 page"), "and what it holds: {}", site.body());
+    let deploys = owner.send(("GET", "/diary/deploys"), "");
+    assert!(deploys.body().contains("Put this one back live"), "the way back to the first: {}", deploys.body());
     let back = owner.send(("POST", "/diary/rollback"), &field("deploy", &deploy));
     assert_eq!(back.status(), "303", "{}", back.text);
     let site = owner.send(("GET", "/diary"), "");
@@ -145,8 +153,11 @@ fn the_owner_signs_in_pushes_a_folder_and_sees_the_deploy_and_its_build() {
     let export = owner.send(("GET", "/diary/export"), "");
     assert_eq!(export.status(), "200", "{}", export.text);
 
-    // a site that is not the caller's, or does not exist, is the same page
-    assert_eq!(owner.send(("GET", "/nothere"), "").status(), "404");
+    // a site that is not the caller's, or does not exist, is the same page, and has no site's tabs
+    let missing = owner.send(("GET", "/nothere"), "");
+    assert_eq!(missing.status(), "404");
+    assert!(!missing.body().contains("/nothere/deploys"), "a site that is not there has no tabs: {}", missing.body());
+    assert!(missing.body().contains("href=\"/account\""), "but the person keeps their own: {}", missing.body());
 
     let out = owner.send(("POST", "/logout"), "");
     assert_eq!(out.status(), "303", "{}", out.text);
@@ -258,4 +269,51 @@ fn every_form_route_refuses_a_post_from_another_origin() {
             assert!(refused.body().contains("auth.origin.refused"), "{route}: {}", refused.body());
         }
     }
+}
+
+#[test]
+fn the_approval_page_shows_the_ask_and_approves_it_or_turns_it_down() {
+    let server = Server::start("dash-approve", &[]);
+    let mut owner = server.browser();
+    enter(&server, &mut owner);
+    let laptop = server.machine("laptop");
+
+    let waiting = laptop.start(&["login", "--label", "laptop", "--poll", "1", "--wait", "30"]);
+    let fingerprint = waiting.until("fingerprint");
+    let fingerprint = fingerprint.split_whitespace().last().unwrap().to_owned();
+    let asked = waiting.until("/approve/");
+    assert!(!asked.contains("/v1/approve/"), "the address printed is the page, not the API: {asked}");
+    let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    let path = format!("/approve/{code}");
+
+    assert_eq!(server.browser().send(("GET", &path), "").status(), "401", "a page for people who are signed in");
+    let page = owner.send(("GET", &path), "");
+    assert_eq!(page.status(), "200", "{}", page.text);
+    accessible(&page);
+    for shown in ["laptop", fingerprint.as_str(), &format!("action=\"{path}\""), &format!("action=\"{path}/deny\"")] {
+        assert!(page.body().contains(shown), "{shown} on the approval page: {}", page.body());
+    }
+
+    let foreign =
+        owner.send_with(("POST", &path), &[("Origin", "http://evil.example")], &field("fingerprint", &fingerprint));
+    assert_eq!(foreign.status(), "403", "{}", foreign.text);
+    let wrong = owner.send(("POST", &path), &field("fingerprint", "AAAA-AAAA-AA"));
+    assert_eq!(wrong.status(), "409", "a fingerprint that is not the one asked: {}", wrong.text);
+    let right = owner.send(("POST", &path), &field("fingerprint", &fingerprint));
+    assert_eq!(right.status(), "200", "{}", right.text);
+    assert!(right.body().contains("Approved"), "{}", right.body());
+    let (code, said) = waiting.finish();
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("enrolled"), "{said}");
+
+    let second = laptop.start(&["login", "--label", "tablet", "--poll", "1", "--wait", "30"]);
+    let asked = second.until("/approve/");
+    let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    let denied = owner.send(("POST", &format!("/approve/{code}/deny")), "");
+    assert_eq!(denied.status(), "200", "{}", denied.text);
+    assert!(denied.body().contains("Denied"), "{}", denied.body());
+    let (_, said) = second.finish();
+    assert!(!said.contains("enrolled"), "a request turned down gave no key: {said}");
+    let spent = owner.send(("GET", &format!("/approve/{code}")), "");
+    assert_eq!(spent.status(), "404", "a request that was decided is gone: {}", spent.text);
 }

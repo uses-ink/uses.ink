@@ -106,8 +106,8 @@ fn an_organization_is_made_staffed_and_acted_as_and_its_deploy_key_outlives_its_
     let waiting =
         ci.start(&["key", "add", "--site", &site, "--label", "ci", "--out", &key, "--poll", "1", "--wait", "30"]);
     let fingerprint = waiting.until("fingerprint").split_whitespace().last().unwrap().to_owned();
-    let asked = waiting.until("/v1/approve/");
-    let code = asked.split("/v1/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    let asked = waiting.until("/approve/");
+    let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
     let path = format!("/v1/approve/{code}");
     let body = json!({ "fingerprint": fingerprint, "org": org }).to_string();
     let approved = ann.send(("POST", &path), &body);

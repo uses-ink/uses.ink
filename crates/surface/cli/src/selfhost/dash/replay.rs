@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use model::{Ability, AnyDecision, Observed};
 use serde_json::Value;
-use web::view::Recorded;
+use web::view::{Facts, Origin, Reason, Recorded};
 use web::{Cause, Failure, Part};
 
 /// Why a stored log could not be read.
@@ -131,5 +131,91 @@ impl Replay {
     pub(crate) fn wall(&self) -> Option<Duration> {
         let finished = self.0.iter().rev().find(|value| Self::named(value) == "finished")?;
         serde_json::from_value(finished.get("wall")?.clone()).ok()
+    }
+
+    /// Where the build read its source from: the commit its log says it fetched, with the revision
+    /// it asked for, or the kind of source when it was no repository. A log with neither says
+    /// nothing, and so does this.
+    pub(crate) fn origin(&self) -> Origin {
+        let version =
+            self.0.iter().find(|value| Self::named(value) == "source-fetched").and_then(|value| value.get("version"));
+        let reference = self
+            .0
+            .iter()
+            .find(|value| Self::named(value) == "started")
+            .and_then(|value| value.get("reference"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let Some(Value::Object(version)) = version else { return Origin::Unknown };
+        if let Some(commit) = version.get("git-commit").and_then(Value::as_str) {
+            return Origin::Git { branch: reference, commit: commit.to_owned() };
+        }
+        if version.contains_key("upload") {
+            Origin::Upload
+        } else if version.contains_key("folder") {
+            Origin::Folder
+        } else {
+            Origin::Unknown
+        }
+    }
+
+    /// Why the build stopped, as its `refused` entry says: the problem's code and what it was about.
+    pub(crate) fn reason(&self) -> Option<Reason> {
+        let refused = self.0.iter().rev().find(|value| Self::named(value) == "refused")?;
+        let code = match refused.get("problem")? {
+            Value::Object(problem) => problem.keys().next()?.clone(),
+            Value::String(code) => code.clone(),
+            _ => return None,
+        };
+        let subject =
+            refused.get("subject").and_then(|subject| subject.get("file")).and_then(Value::as_str).map(str::to_owned);
+        Some(Reason { code, subject })
+    }
+
+    /// What the log says of the build: where it read from, how long it took and why it stopped.
+    pub(crate) fn facts(&self) -> Facts {
+        Facts { origin: self.origin(), wall: self.wall(), reason: self.reason(), ..Facts::default() }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn read(lines: &[&str]) -> Replay {
+        Replay::read(lines.join("\n").as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn a_git_build_says_its_commit_and_the_revision_it_asked_for() {
+        let commit = "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2";
+        let log = read(&[
+            r#"{"event":"started","build":"b","trigger":"push","reference":"main"}"#,
+            &format!(r#"{{"event":"source-fetched","version":{{"git-commit":"{commit}"}},"files":3}}"#),
+        ]);
+        assert_eq!(log.origin(), Origin::Git { branch: Some("main".to_owned()), commit: commit.to_owned() });
+        let default = read(&[
+            r#"{"event":"started","build":"b","trigger":"push","reference":null}"#,
+            &format!(r#"{{"event":"source-fetched","version":{{"git-commit":"{commit}"}},"files":3}}"#),
+        ]);
+        assert_eq!(default.origin(), Origin::Git { branch: None, commit: commit.to_owned() });
+    }
+
+    #[test]
+    fn an_upload_a_folder_and_an_old_log_are_told_apart() {
+        assert_eq!(read(&[r#"{"event":"source-fetched","version":{"upload":"u1"}}"#]).origin(), Origin::Upload);
+        assert_eq!(read(&[r#"{"event":"source-fetched","version":{"folder":{"hash":"x"}}}"#]).origin(), Origin::Folder);
+        assert_eq!(read(&[r#"{"event":"started","build":"b","trigger":"push"}"#]).origin(), Origin::Unknown);
+    }
+
+    #[test]
+    fn a_refusal_says_its_code_and_its_file() {
+        let log = read(&[
+            r#"{"event":"refused","problem":{"link.target.missing":{"target":"x"}},"subject":{"file":"posts/tools.md"}}"#,
+        ]);
+        let reason = log.reason().unwrap();
+        assert_eq!(reason.code, "link.target.missing");
+        assert_eq!(reason.subject.as_deref(), Some("posts/tools.md"));
+        assert_eq!(read(&[r#"{"event":"finished","status":"failed"}"#]).reason(), None);
     }
 }

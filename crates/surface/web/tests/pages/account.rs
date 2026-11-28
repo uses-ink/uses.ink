@@ -3,7 +3,7 @@
 use super::{Fixtures, Pages};
 use control::SiteState;
 use uses_ink_web::Document;
-use uses_ink_web::view::{Account, Joined, Owned};
+use uses_ink_web::view::{Account, Joined, Owned, Person};
 
 impl Fixtures {
     pub(crate) fn account_pages(pages: &mut Pages) {
@@ -26,6 +26,11 @@ impl Fixtures {
                 ],
             ),
         );
+        Self::org_pages(pages);
+        pages.put("account_empty", &Account::new(Self::at("2026-11-01T12:00:00Z"), vec![]));
+    }
+
+    fn org_pages(pages: &mut Pages) {
         pages.put(
             "account_orgs",
             &Account::new(Self::at("2026-11-01T12:00:00Z"), vec![]).with_orgs(vec![
@@ -34,19 +39,26 @@ impl Fixtures {
                     name: "Garden club".to_owned(),
                     role: control::Role::Admin,
                     people: vec![
-                        (control::Id::from_bytes([1; 16]), control::Role::Owner),
-                        (control::Id::from_bytes([2; 16]), control::Role::Admin),
+                        Person { account: control::Id::from_bytes([1; 16]), role: control::Role::Owner, label: None },
+                        Person {
+                            account: control::Id::from_bytes([2; 16]),
+                            role: control::Role::Admin,
+                            label: Some("Ann <ann@example.org>".to_owned()),
+                        },
                     ],
                 },
                 Joined {
                     id: control::Id::from_bytes([8; 16]),
                     name: "<b>Press</b>".to_owned(),
                     role: control::Role::Reader,
-                    people: vec![(control::Id::from_bytes([3; 16]), control::Role::Reader)],
+                    people: vec![Person {
+                        account: control::Id::from_bytes([3; 16]),
+                        role: control::Role::Reader,
+                        label: None,
+                    }],
                 },
             ]),
         );
-        pages.put("account_empty", &Account::new(Self::at("2026-11-01T12:00:00Z"), vec![]));
     }
 }
 

@@ -218,6 +218,7 @@ unspliced::css! {
     .record dd { margin: 0; overflow-wrap: anywhere; }
     .record div { max-width: 100%; }
     pre { margin-top: 0.75rem; color: var(--pencil); }
+    pre.pin { margin-top: 0.5rem; padding: 0.5rem 0.75rem; background: var(--cloud); color: var(--ink); font-family: var(--mono); font-size: 0.8125rem; }
 
     /* tables, ruled in pencil; a wide one scrolls in a region that can be reached by keyboard */
     .table { width: 100%; overflow-x: auto; margin-top: 1rem; }

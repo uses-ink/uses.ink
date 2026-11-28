@@ -75,7 +75,8 @@ fn text_from_a_source_never_carries_a_control_character() {
         path: Fixtures::path("posts/x.md"),
         reason: hostile.to_owned(),
     });
-    let mut site = Site::new(handle.clone(), Fixtures::address(), Serving::Nothing);
+    let mut site =
+        Site::new(handle.clone(), Fixtures::address(), Serving::Nothing, Fixtures::at("2026-11-27T10:00:00Z"));
     site.problems = vec![diagnostic.clone()];
     let source = build::Source::Folder(std::path::PathBuf::from(hostile));
     let understood = Understood::new(handle.clone(), source.clone(), Fixtures::decisions());

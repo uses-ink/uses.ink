@@ -12,7 +12,9 @@ use crate::escaped::Escaped;
 use crate::route::{Path, Screen};
 use crate::shell::{Frame, View};
 use crate::style::look;
-use crate::view::block::{Attempt, Empty, Id, Log, Outside, Pill, Post, Serving, Stamp};
+use crate::view::block::{Attempt, Badge, Empty, Holds, Id, Log, Outside, Post, Serving};
+use crate::view::facts::Origin;
+use crate::view::time::Ago;
 use crate::view::word::Word;
 
 /// A preview of a branch, as the Deploys screen lists it (decision 0091).
@@ -41,12 +43,14 @@ pub struct Deploys {
     pub history: Vec<Attempt>,
     /// The previews of branches that have not ended, newest first.
     pub previews: Vec<Branch>,
+    /// What time it is, for the times said as how long ago.
+    pub now: Timestamp,
 }
 
 impl Deploys {
-    /// A Deploys screen for `handle`.
-    pub fn new(handle: Handle, serving: Serving, history: Vec<Attempt>) -> Self {
-        Self { frame: Frame::of(&handle, Screen::Deploys), handle, serving, history, previews: Vec::new() }
+    /// A Deploys screen for `handle`, at the time `now`.
+    pub fn new(handle: Handle, serving: Serving, history: Vec<Attempt>, now: Timestamp) -> Self {
+        Self { frame: Frame::of(&handle, Screen::Deploys), handle, serving, history, previews: Vec::new(), now }
     }
 
     /// The same screen listing `previews` of branches.
@@ -73,7 +77,7 @@ impl View for Deploys {
     fn body(&self, out: &mut dyn Sink) -> Result<(), Halt> {
         let resume = Path::act(&self.handle, "resume");
         html! {
-            p.look::LEDE { "Every build and the deploy it made. Open a build for its log." }
+            p.look::LEDE { "Every build and the deploy it made, newest first. Open a build for its log." }
             @if matches!(self.serving, Serving::Paused(_)) {
                 div.look::BANNER role="status" {
                     p { strong { "Publishing is paused." } " Resume to publish new builds again." }
@@ -90,7 +94,6 @@ impl View for Deploys {
             } @else {
                 @if self.refresh() { p.look::NOTE role="status" { "A build is running. This page checks again every few seconds until it ends." } }
                 (Lazy(|out: &mut dyn Sink| self.table(out)))
-                p.look::WHY { "Rolling back serves an older deploy and pauses publishing until you resume. Nothing is deleted." }
             }
             @if !self.previews.is_empty() {
                 (Lazy(|out: &mut dyn Sink| self.branches(out)))
@@ -105,18 +108,16 @@ impl Deploys {
         html! {
             h2 { "Branch previews" }
             p.look::LEDE { "Public to anyone with the address, not listed anywhere, and removed when they end." }
-            div.look::TABLE role="region" aria-label="Branch previews" tabindex=0 {
-                table {
-                    caption { "Branch previews" }
-                    thead { tr { th scope="col" { "Branch" } th scope="col" { "Address" } th scope="col" { "Files" } th scope="col" { "Ends" } } }
-                    tbody {
-                        @for branch in &self.previews {
-                            tr {
-                                td { code { (Escaped(&branch.label)) } }
-                                td { (Outside(&branch.url)) }
-                                td { (branch.files) }
-                                td { (Stamp(branch.ends)) }
+            ol.look::DEPLOYS aria-label="Branch previews" {
+                @for branch in &self.previews {
+                    li {
+                        div.look::DEP {
+                            div.look::HEAD {
+                                span.look::STATE.look::RUN { "preview" }
+                                code.look::PATH { (Escaped(&branch.label)) }
                             }
+                            p { (Outside(&branch.url)) " " span.look::WHY { "anyone with the address can open it. gone " (Ago { at: branch.ends, now: self.now }) "." } }
+                            p.look::META { (branch.files) @if branch.files == 1 { " file" } @else { " files" } }
                         }
                     }
                 }
@@ -137,26 +138,34 @@ impl Deploys {
     /// One build as a card: its state, the deploy it made, its log, and the way back to it.
     fn row(&self, attempt: &Attempt, out: &mut dyn Sink) -> Result<(), Halt> {
         let rollback = Path::act(&self.handle, "rollback");
+        let (facts, requested) = (&attempt.facts, Ago { at: attempt.requested, now: self.now });
+        let back = attempt.deploy.as_ref().filter(|deploy| !deploy.is_live);
         html! {
             div.look::DEP {
                 div.look::HEAD {
-                    (Pill(attempt.state))
-                    @if let Some(deploy) = &attempt.deploy {
-                        (Id(deploy.id)) @if deploy.is_live { strong { "live" } }
-                    }
-                    span.look::META { "set off by " (Escaped(Word(attempt.trigger))) ", requested " (Stamp(attempt.requested)) @if let Some(done) = attempt.finished { ", ended " (Stamp(done)) } }
+                    (Badge(attempt))
+                    @if let Some(deploy) = &attempt.deploy { (Id(deploy.id)) }
+                    @if facts.origin != Origin::Unknown { span { (Escaped(&facts.origin)) } }
+                    span.look::META { (requested) @if let Some(took) = facts.took() { ", " (Escaped(took)) } ", set off by " (Escaped(Word(attempt.trigger))) }
                     (Log(&self.handle, attempt.build))
-                    @if let Some(deploy) = attempt.deploy.as_ref().filter(|deploy| !deploy.is_live) {
-                        (Post { to: &rollback, name: "Roll back to this deploy", body: html! {
+                    @if let Some(deploy) = back {
+                        (Post { to: &rollback, name: "Put this one back live", body: html! {
                             input type=(unspliced::keyword::InputType::Hidden) name="deploy" value=(Escaped(deploy.id));
-                            button.look::MAIN type=(ButtonType::Submit) { "Roll back" span.look::META { " to " (Id(deploy.id)) } }
+                            button.look::MAIN type=(ButtonType::Submit) { "Put this one back live" }
                         } })
                     }
                 }
                 @if let Some(deploy) = &attempt.deploy {
-                    p { (deploy.files) " files, " (Escaped(deploy.bytes)) ", made " (Stamp(deploy.created)) }
+                    p {
+                        (Holds(deploy, facts)) "."
+                        @if let Some(change) = &facts.change { " " (change) }
+                    }
+                    @if back.is_some() { p.look::WHY { "putting it back pauses new builds going live, until you resume." } }
                 } @else {
-                    p.look::META { "no deploy was made" }
+                    p {
+                        @if let Some(reason) = &facts.reason { span.look::WHY { (Escaped(reason)) } " " }
+                        "nothing was published; the site kept serving what it served before."
+                    }
                 }
             }
         }

@@ -12,18 +12,32 @@ use uses_ink_web::{Frame, Only, Screen};
 impl Fixtures {
     pub(crate) fn site_pages(pages: &mut Pages) {
         let handle = Self::handle();
-        let mut live = Site::new(handle.clone(), Self::address(), Serving::Live(Self::pointer('a')));
+        let mut live = Site::new(
+            handle.clone(),
+            Self::address(),
+            Serving::Live(Self::pointer('a')),
+            Self::at("2026-11-27T10:00:00Z"),
+        );
         live.recent = vec![
-            Self::attempt(1, JobState::Succeeded, Some(Self::made('a', true))),
+            Self::attempt(1, JobState::Succeeded, Some(Self::made('a', true))).known(Self::made_facts()),
             Self::attempt(2, JobState::Refused, None),
         ];
         live.observed = model::Observed::new(vec![model::Ability::Snapshot, model::Ability::History], vec![]);
         live.problems = vec![Self::problem()];
+        live.decisions = Self::decisions();
         pages.put("site_live", &live);
-        let mut paused = Site::new(handle.clone(), Self::address(), Serving::Paused(Self::pointer('b')));
+        let mut paused = Site::new(
+            handle.clone(),
+            Self::address(),
+            Serving::Paused(Self::pointer('b')),
+            Self::at("2026-11-27T10:00:00Z"),
+        );
         paused.recent = vec![Self::attempt(3, JobState::Running, None)];
         pages.put("site_paused_building", &paused);
-        pages.put("site_empty", &Site::new(handle.clone(), Self::address(), Serving::Nothing));
+        pages.put(
+            "site_empty",
+            &Site::new(handle.clone(), Self::address(), Serving::Nothing, Self::at("2026-11-27T10:00:00Z")),
+        );
 
         let mut understood = Understood::new(handle.clone(), Self::source(), Self::decisions());
         understood.deploy = Some(Self::deploy('a'));

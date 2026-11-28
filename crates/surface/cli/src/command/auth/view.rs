@@ -36,7 +36,7 @@ impl Render for Asking<'_> {
             .render(into);
         into.blank();
         into.push(Line::plain(format!(
-            "approve it as a signed-in person at {}/v1/approve/{}, after checking the fingerprint matches",
+            "approve it as a signed-in person at {}/approve/{}, after checking the fingerprint matches",
             self.api, self.ask.user_code
         )));
     }

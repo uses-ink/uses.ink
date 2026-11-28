@@ -6,12 +6,13 @@ use std::fmt::{self, Write as _};
 use build::BuildId;
 use control::{Handle, Id, SessionKind};
 
+use crate::approve::{UserCode, Verdict};
 use crate::asset::Asset;
 use crate::failure::Unrouted;
 use crate::form::{Action, Asked, Form, Method, Request, Seating, Segment, Token};
 use crate::{Failure, Field};
 
-/// The five screens, in the order the navigation lists them.
+/// The screens, in the order the navigation lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Screen {
@@ -25,6 +26,9 @@ pub enum Screen {
     Settings,
     /// The person: sites, identities, export, delete.
     Account,
+    /// A page of a signed-in person that is none of these: an approval, a site that is not there.
+    /// It is no tab.
+    Elsewhere,
 }
 
 impl Screen {
@@ -39,6 +43,7 @@ impl Screen {
             Self::Deploys => "Deploys",
             Self::Settings => "Settings",
             Self::Account => "Account",
+            Self::Elsewhere => "Elsewhere",
         }
     }
 }
@@ -72,6 +77,10 @@ pub enum Route {
     Settings(Handle),
     /// `/account`.
     Account,
+    /// `/approve/<code>`: what a person is asked to approve, with the forms to approve or deny it.
+    Approve(UserCode),
+    /// A form posted to `/approve/<code>` or `/approve/<code>/deny`.
+    Decide(UserCode, Verdict),
     /// `/signin`: the sign-in page, for someone who is not signed in: a passkey, or an email link.
     SignIn,
     /// `/limits`: what the server limits, public.
@@ -135,6 +144,20 @@ impl Route {
                 Method::Post => Segment(id).session().map(Self::EndSession),
                 Method::Get => Err(Failure::Method { used: Method::Get }),
             },
+            (Some("approve"), Some(code), None) => {
+                let code = UserCode::segment(code)?;
+                match request.method {
+                    Method::Get => Ok(Self::Approve(code)),
+                    Method::Post => Verdict::read(false, &request.body).map(|verdict| Self::Decide(code, verdict)),
+                }
+            }
+            (Some("approve"), Some(code), Some("deny")) => {
+                let code = UserCode::segment(code)?;
+                match request.method {
+                    Method::Post => Ok(Self::Decide(code, Verdict::Deny)),
+                    Method::Get => Err(Failure::Method { used: Method::Get }),
+                }
+            }
             (Some("signin"), None, None) => match request.method {
                 Method::Get => Ok(Self::SignIn),
                 Method::Post => Ok(Self::Ask(request.body.need(Field::Address)?.trim().to_owned())),
@@ -180,6 +203,8 @@ impl Route {
     pub const fn handle(&self) -> Option<&Handle> {
         match self {
             Self::Account
+            | Self::Approve(_)
+            | Self::Decide(..)
             | Self::SignIn
             | Self::Limits
             | Self::Script
@@ -211,6 +236,7 @@ impl Route {
             Self::Deploys(_) | Self::Build(..) => Some(Screen::Deploys),
             Self::Settings(_) => Some(Screen::Settings),
             Self::Account | Self::EndSession(_) | Self::Seat(_) => Some(Screen::Account),
+            Self::Approve(_) | Self::Decide(..) => Some(Screen::Elsewhere),
             Self::Export(_)
             | Self::Act(..)
             | Self::SignIn
@@ -239,7 +265,7 @@ impl Path {
             Screen::Understood => format!("/{handle}/understood"),
             Screen::Deploys => format!("/{handle}/deploys"),
             Screen::Settings => format!("/{handle}/settings"),
-            Screen::Account => "/account".to_owned(),
+            Screen::Account | Screen::Elsewhere => "/account".to_owned(),
         })
     }
 
@@ -291,6 +317,16 @@ impl Path {
     /// The path of the site's export.
     pub fn export(handle: &Handle) -> Self {
         Self(format!("/{handle}/export"))
+    }
+
+    /// The path of the page that asks a person to approve the request `code` names.
+    pub fn approve(code: &UserCode) -> Self {
+        Self(format!("/approve/{code}"))
+    }
+
+    /// The path a form posts to turn the request `code` names down.
+    pub fn deny(code: &UserCode) -> Self {
+        Self(format!("/approve/{code}/deny"))
     }
 
     /// The path of the replay of one decision's ladder.

@@ -7,13 +7,15 @@ use std::future::Future;
 
 use control::{AccountKind, Handle, Id};
 
+use crate::approve::{UserCode, Verdict};
 use crate::asset::Asset;
 use crate::form::{Action, Asked, Seating, Token};
 use crate::route::{Only, Path, Route, Screen};
 use crate::shell::{Document, Frame, View};
 use crate::stream::{Follow, Streamed};
 use crate::view::{
-    Account, Build, Deploys, Entering, Failed, Limits, Live, Sent, Settings, SignIn, Site, Stored, Understood, Why,
+    Account, Build, Deploys, Entering, Failed, Limits, Live, Pending, Sent, Settings, Settled, SignIn, Site, Stored,
+    Understood, Why,
 };
 use crate::{Failure, Request, Status};
 
@@ -76,6 +78,18 @@ pub trait Screens {
 
     /// The Settings screen.
     fn settings(&self, who: Id<AccountKind>, handle: &Handle) -> impl Future<Output = Result<Settings, Failure>>;
+
+    /// The request for a key that `code` names, for the person to approve or deny.
+    fn pending(&self, who: Id<AccountKind>, code: &UserCode) -> impl Future<Output = Result<Pending, Failure>>;
+
+    /// Approves or denies the request `code` names, as `who` decided. Approving needs a passkey
+    /// sign-in within the step-up window, which the sign-in routes ask for.
+    fn decide(
+        &self,
+        who: Id<AccountKind>,
+        code: &UserCode,
+        verdict: &Verdict,
+    ) -> impl Future<Output = Result<Settled, Failure>>;
 
     /// The Account screen.
     fn account(&self, who: Id<AccountKind>) -> impl Future<Output = Result<Account, Failure>>;
@@ -202,6 +216,10 @@ impl<S: Screens> Dashboard<S> {
         let frame = Frame { site: route.handle().cloned(), here: route.screen() };
         match self.serve(who, &route).await {
             Ok(reply) => reply,
+            // a site that is not there, or not yours, is not a place to show tabs for
+            Err(failure @ (Failure::NoSite { .. } | Failure::Foreign { .. })) => {
+                Self::failed(Frame::elsewhere(), failure)
+            }
             Err(failure) => Self::failed(frame, failure),
         }
     }
@@ -251,6 +269,8 @@ impl<S: Screens> Dashboard<S> {
             Route::Deploys(handle) => Reply::page(Status::Ok, &screens.deploys(who, handle).await?),
             Route::Settings(handle) => Reply::page(Status::Ok, &screens.settings(who, handle).await?),
             Route::Account => Reply::page(Status::Ok, &screens.account(who).await?),
+            Route::Approve(code) => Reply::page(Status::Ok, &screens.pending(who, code).await?),
+            Route::Decide(code, verdict) => Reply::page(Status::Ok, &screens.decide(who, code, verdict).await?),
             Route::SignOut => {
                 screens.sign_out(who).await?;
                 Ok(Reply::see(Path::signin()))

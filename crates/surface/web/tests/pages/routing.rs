@@ -4,10 +4,12 @@ use super::Fixtures;
 use super::structure::Structure;
 use build::{BuildId, Event};
 use control::{AccountKind, Handle, Id};
-use uses_ink_web::view::{Account, Deploys, Live, Serving, Settings, Site, Understood, Why};
+use uses_ink_web::view::{
+    Account, Decided, Deploys, Live, Pending, Reach, Serving, Settings, Settled, Site, Understood, Why,
+};
 use uses_ink_web::{
     Acted, Action, Asked, Body, Dashboard, Download, Failure, Follow, Form, Logged, Method, Only, Reply, Request,
-    Screens, Seating, Status, Token,
+    Screens, Seating, Status, Token, UserCode, Verdict,
 };
 
 /// What the edge provides, over fixtures.
@@ -28,7 +30,12 @@ impl Screens for Fake {
         control::Limits::DEFAULT
     }
     fn site(&self, _: Id<AccountKind>, handle: &Handle) -> impl Future<Output = Result<Site, Failure>> {
-        std::future::ready(Ok(Site::new(handle.clone(), Fixtures::address(), Serving::Nothing)))
+        std::future::ready(Ok(Site::new(
+            handle.clone(),
+            Fixtures::address(),
+            Serving::Nothing,
+            Fixtures::at("2026-11-01T12:00:00Z"),
+        )))
     }
 
     fn understood(
@@ -45,7 +52,12 @@ impl Screens for Fake {
     }
 
     fn deploys(&self, _: Id<AccountKind>, handle: &Handle) -> impl Future<Output = Result<Deploys, Failure>> {
-        std::future::ready(Ok(Deploys::new(handle.clone(), Serving::Nothing, vec![])))
+        std::future::ready(Ok(Deploys::new(
+            handle.clone(),
+            Serving::Nothing,
+            vec![],
+            Fixtures::at("2026-11-01T12:00:00Z"),
+        )))
     }
 
     fn settings(&self, _: Id<AccountKind>, _: &Handle) -> impl Future<Output = Result<Settings, Failure>> {
@@ -66,6 +78,34 @@ impl Screens for Fake {
 
     fn seat(&self, _: Id<AccountKind>, _: &Seating) -> impl Future<Output = Result<(), Failure>> {
         std::future::ready(Ok(()))
+    }
+
+    fn pending(&self, _: Id<AccountKind>, code: &UserCode) -> impl Future<Output = Result<Pending, Failure>> {
+        let reach = Reach {
+            kind: "device".to_owned(),
+            site: None,
+            rights: vec!["publish".to_owned()],
+            lifetime: "90 days".to_owned(),
+        };
+        let now = Fixtures::at("2026-11-01T12:00:00Z");
+        std::future::ready(if code.as_str() == "ABCD-EFGH" {
+            Ok(Pending::new(code.clone(), ("laptop".to_owned(), "AAAA-BBBB-CC".to_owned()), reach, (now, now)))
+        } else {
+            Err(Failure::Unrouted { source: uses_ink_web::Unrouted::Path })
+        })
+    }
+
+    fn decide(
+        &self,
+        _: Id<AccountKind>,
+        _: &UserCode,
+        verdict: &Verdict,
+    ) -> impl Future<Output = Result<Settled, Failure>> {
+        let decided = match verdict {
+            Verdict::Allow(print) => Decided::Approved { fingerprint: print.as_str().to_owned(), expires: None },
+            Verdict::Deny => Decided::Denied,
+        };
+        std::future::ready(Ok(Settled::new(decided, Fixtures::at("2026-11-01T12:00:00Z"))))
     }
 
     fn account(&self, _: Id<AccountKind>) -> impl Future<Output = Result<Account, Failure>> {
@@ -314,4 +354,41 @@ fn signing_out_is_a_post_that_needs_a_session() {
     assert_eq!((done.status, done.location.unwrap().as_str().to_owned()), (Status::SeeOther, "/signin".to_owned()));
     assert_eq!(reply(&Ask::get("/logout"), Some(Ask::who())).status, Status::MethodNotAllowed);
     assert_eq!(reply(&Ask::post("/logout", ""), None).status, Status::Unauthorized);
+}
+
+#[test]
+fn the_approval_page_shows_a_request_and_each_decision_is_a_post_answered_by_a_page() {
+    let page = reply(&Ask::get("/approve/ABCD-EFGH"), Some(Ask::who()));
+    assert_eq!(page.status, Status::Ok);
+    let Body::Page(text) = page.body else { panic!("a page") };
+    for shown in ["laptop", "AAAA-BBBB-CC", r#"action="/approve/ABCD-EFGH""#, r#"action="/approve/ABCD-EFGH/deny""#] {
+        assert!(text.contains(shown), "{shown}: {text}");
+    }
+    assert!(!text.contains("href=\"/ada-notes"), "no site's tabs: {text}");
+    assert_eq!(reply(&Ask::get("/approve/ABCD-EFGH"), None).status, Status::Unauthorized);
+    assert_eq!(reply(&Ask::get("/approve/ZZZZ-ZZZZ"), Some(Ask::who())).status, Status::NotFound);
+    assert_eq!(reply(&Ask::get("/approve/a%2Fb"), Some(Ask::who())).status, Status::NotFound, "a code has a shape");
+
+    let allowed = reply(&Ask::post("/approve/ABCD-EFGH", "fingerprint=AAAA-BBBB-CC"), Some(Ask::who()));
+    assert_eq!(allowed.status, Status::Ok, "a result page, never a redirect to a code that is spent");
+    let Body::Page(text) = allowed.body else { panic!("a page") };
+    assert!(text.contains("Approved") && text.contains("AAAA-BBBB-CC"), "{text}");
+    assert_eq!(reply(&Ask::post("/approve/ABCD-EFGH", ""), Some(Ask::who())).status, Status::BadRequest);
+    assert_eq!(
+        reply(&Ask::post("/approve/ABCD-EFGH", "fingerprint=no+spaces+here"), Some(Ask::who())).status,
+        Status::BadRequest
+    );
+    let denied = reply(&Ask::post("/approve/ABCD-EFGH/deny", ""), Some(Ask::who()));
+    let Body::Page(text) = denied.body else { panic!("a page") };
+    assert!(text.contains("Denied"), "{text}");
+    assert_eq!(reply(&Ask::get("/approve/ABCD-EFGH/deny"), Some(Ask::who())).status, Status::MethodNotAllowed);
+}
+
+#[test]
+fn a_site_that_is_not_there_has_no_site_tabs() {
+    let page = reply(&Ask::get("/ada-notes/settings"), Some(Ask::who()));
+    assert_eq!(page.status, Status::NotFound);
+    let Body::Page(text) = page.body else { panic!("a page") };
+    assert!(!text.contains("/ada-notes/deploys"), "{text}");
+    assert!(text.contains(r#"href="/account""#), "{text}");
 }

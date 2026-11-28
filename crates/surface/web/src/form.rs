@@ -4,7 +4,7 @@
 use std::fmt;
 
 use build::BuildId;
-use control::{AccountKind, DomainName, Handle, Id, OrgName, Role};
+use control::{AccountKind, DomainName, Handle, Id, MemberLabel, OrgName, Role};
 use model::{AnyCode, ContentPath, DeployId, Subject};
 
 use crate::Failure;
@@ -53,6 +53,10 @@ pub enum Field {
     Account,
     /// The role a member is given.
     Role,
+    /// What the owner calls a member they add.
+    Label,
+    /// The fingerprint a person typed from their terminal to approve a key.
+    Fingerprint,
 }
 
 impl Field {
@@ -69,6 +73,8 @@ impl Field {
             Self::Org => "org",
             Self::Account => "account",
             Self::Role => "role",
+            Self::Label => "label",
+            Self::Fingerprint => "fingerprint",
         }
     }
 }
@@ -258,6 +264,8 @@ pub enum Seating {
         account: Id<AccountKind>,
         /// What they may do there.
         role: Role,
+        /// What the owner calls them, when they typed something.
+        label: Option<MemberLabel>,
     },
     /// Give a member another role.
     Regrade {
@@ -300,7 +308,20 @@ impl Seating {
                     .map_err(|source| Failure::Invalid { field: Field::Name, source: FieldError::Org(source) })?;
                 Ok(Self::Create { name })
             }
-            "members" => Ok(Self::Add { org: id(Field::Org)?, account: id(Field::Account)?, role: role()? }),
+            "members" => {
+                let label = body
+                    .value(Field::Label)
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(|text| {
+                        text.parse().map_err(|source| Failure::Invalid {
+                            field: Field::Label,
+                            source: FieldError::Label(source),
+                        })
+                    })
+                    .transpose()?;
+                Ok(Self::Add { org: id(Field::Org)?, account: id(Field::Account)?, role: role()?, label })
+            }
             "roles" => Ok(Self::Regrade { org: id(Field::Org)?, account: id(Field::Account)?, role: role()? }),
             "removals" => Ok(Self::Remove { org: id(Field::Org)?, account: id(Field::Account)? }),
             _ => Err(Failure::Unrouted { source: Unrouted::Path }),

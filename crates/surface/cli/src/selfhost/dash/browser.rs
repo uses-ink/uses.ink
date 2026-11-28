@@ -20,6 +20,7 @@ use serde::de::DeserializeOwned;
 use web::view;
 use web::{
     Acted, Action, Asked, Cause, Download, Failure, Follow, Logged, Only, Part, Screens, Seating, Token, Unrouted,
+    UserCode, Verdict,
 };
 
 use crate::selfhost::dash::Pages;
@@ -71,10 +72,12 @@ struct Left {
 
 /// What a site shows: what it serves, and its builds, newest first.
 #[derive(Debug)]
-struct Ledger {
-    serving: view::Serving,
-    attempts: Vec<view::Attempt>,
-    jobs: Vec<control::Job>,
+pub(super) struct Ledger {
+    pub(super) serving: view::Serving,
+    pub(super) attempts: Vec<view::Attempt>,
+    pub(super) jobs: Vec<control::Job>,
+    /// Every deploy of the site the page lists, newest first.
+    pub(super) deploys: Vec<control::Deploy>,
 }
 
 /// One request's screens.
@@ -92,7 +95,7 @@ impl<A: Answers> Browser<'_, A> {
     const RECENT: usize = 5;
 
     /// A call of the API's own routes as the browser that asked.
-    async fn call(&self, method: Method, path: &str, body: Vec<u8>) -> Reply {
+    pub(super) async fn call(&self, method: Method, path: &str, body: Vec<u8>) -> Reply {
         let asked = Request {
             method,
             path: path.to_owned(),
@@ -116,7 +119,7 @@ impl<A: Answers> Browser<'_, A> {
     }
 
     /// A read of the API's own routes, as the JSON `T`.
-    async fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T, Failure> {
+    pub(super) async fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T, Failure> {
         let reply = self.call(Method::Get, path, Vec::new()).await;
         if reply.status != Status::Ok {
             return Err(Said::failure(&reply));
@@ -181,16 +184,21 @@ impl<A: Answers> Browser<'_, A> {
         // the builds of branches make previews, not deploys: they are not the site's history
         let jobs: Vec<control::Job> =
             control.jobs(site.id, rows).await?.into_iter().filter(|job| job.pin.is_none()).collect();
+        let once = control.once_live(site.id).await?;
         let made = |job: &control::Job| {
             let found = job.deploy.and_then(|id| deploys.iter().find(|deploy| deploy.id == id));
-            view::Attempt::of(job, found.map(view::Deploy::from))
+            let seen = |deploy: &control::Deploy| view::Deploy {
+                was_live: deploy.is_live || once.contains(&deploy.id),
+                ..view::Deploy::from(deploy)
+            };
+            view::Attempt::of(job, found.map(seen))
         };
         let attempts = jobs.iter().map(made).collect();
-        Ok(Ledger { serving, attempts, jobs })
+        Ok(Ledger { serving, attempts, jobs, deploys })
     }
 
     /// A build's stored log, when it wrote one.
-    async fn replay(&self, site: &control::Site, job: &control::Job) -> Result<Option<Replay>, Failure> {
+    pub(super) async fn replay(&self, site: &control::Site, job: &control::Job) -> Result<Option<Replay>, Failure> {
         match self.pages.control.build_log(site.id, job.id).await? {
             Some(bytes) => Ok(Some(Replay::read(&bytes)?)),
             None => Ok(None),
@@ -312,7 +320,18 @@ impl<A: Answers> Browser<'_, A> {
         let mut joined = Vec::new();
         for standing in control.orgs_of(who).await? {
             let people = control.members(standing.org.id).await?;
-            let people = people.iter().map(|member| (member.account, member.role)).collect();
+            let labels = control.labels(standing.org.id).await?;
+            let people = people
+                .iter()
+                .map(|member| view::Person {
+                    account: member.account,
+                    role: member.role,
+                    label: labels
+                        .iter()
+                        .find(|(account, _)| *account == member.account)
+                        .map(|(_, label)| label.to_string()),
+                })
+                .collect();
             joined.push(view::Joined { id: standing.org.id, name: standing.org.name, role: standing.role, people });
         }
         Ok(joined)
@@ -344,9 +363,9 @@ impl<A: Answers> Browser<'_, A> {
                 let id = Id::from_bytes(Self::draw()?);
                 control.add_org(control::NewOrg { id, owner: who, name: name.clone(), at: now }).await?;
             }
-            Seating::Add { org, account, role: given } => {
+            Seating::Add { org, account, role: given, label } => {
                 self.stepped().await?;
-                control.add_member(role(*org, *account), *given, now).await?;
+                control.add_labelled(role(*org, *account), (*given, label.clone()), now).await?;
             }
             Seating::Regrade { org, account, role: given } => {
                 self.stepped().await?;
@@ -370,14 +389,20 @@ impl<A: Answers> Screens for Browser<'_, A> {
 
     async fn site(&self, who: Id<AccountKind>, handle: &Handle) -> Result<view::Site, Failure> {
         let site = self.owned(who, handle).await?;
-        let ledger = self.ledger(&site).await?;
-        let mut page = view::Site::new(handle.clone(), self.address(handle)?, ledger.serving.clone());
+        let mut ledger = self.ledger(&site).await?;
+        self.learn(&site, &mut ledger, Self::RECENT).await?;
+        let mut page = view::Site::new(handle.clone(), self.address(handle)?, ledger.serving.clone(), System.now());
         page.recent = ledger.attempts.iter().take(Self::RECENT).cloned().collect();
         if let Some(job) = ledger.jobs.iter().find(|job| job.state.ended())
             && let Some(replay) = self.replay(&site, job).await?
         {
             page.observed = replay.observed()?;
             page.flagged = replay.flagged();
+        }
+        if let Some(job) = ledger.jobs.iter().find(|job| job.state == JobState::Succeeded)
+            && let Some(replay) = self.replay(&site, job).await?
+        {
+            page.decisions = replay.decisions()?;
         }
         Ok(page)
     }
@@ -404,7 +429,8 @@ impl<A: Answers> Screens for Browser<'_, A> {
 
     async fn deploys(&self, who: Id<AccountKind>, handle: &Handle) -> Result<view::Deploys, Failure> {
         let site = self.owned(who, handle).await?;
-        let ledger = self.ledger(&site).await?;
+        let mut ledger = self.ledger(&site).await?;
+        self.learn(&site, &mut ledger, usize::MAX).await?;
         let control = &self.pages.control;
         let mut branches = Vec::new();
         for preview in control.previews(site.id, System.now()).await? {
@@ -419,7 +445,7 @@ impl<A: Answers> Screens for Browser<'_, A> {
                 ends: preview.expires,
             });
         }
-        Ok(view::Deploys::new(handle.clone(), ledger.serving, ledger.attempts).with_previews(branches))
+        Ok(view::Deploys::new(handle.clone(), ledger.serving, ledger.attempts, System.now()).with_previews(branches))
     }
 
     async fn settings(&self, who: Id<AccountKind>, handle: &Handle) -> Result<view::Settings, Failure> {
@@ -472,6 +498,19 @@ impl<A: Answers> Screens for Browser<'_, A> {
 
     async fn seat(&self, who: Id<AccountKind>, change: &Seating) -> Result<(), Failure> {
         self.seated(who, change).await
+    }
+
+    async fn pending(&self, _who: Id<AccountKind>, code: &UserCode) -> Result<view::Pending, Failure> {
+        self.approval_of(code).await
+    }
+
+    async fn decide(
+        &self,
+        _who: Id<AccountKind>,
+        code: &UserCode,
+        verdict: &Verdict,
+    ) -> Result<view::Settled, Failure> {
+        self.approval_given(code, verdict).await
     }
 
     async fn end_session(&self, _who: Id<AccountKind>, id: Id<SessionKind>) -> Result<(), Failure> {

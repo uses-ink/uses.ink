@@ -11,6 +11,7 @@ use crate::escaped::Escaped;
 use crate::route::Path;
 use crate::shell::Glyph;
 use crate::style::look;
+use crate::view::facts::Facts;
 use crate::view::word::{Brief, Word};
 
 /// The deploy a site serves, and since when.
@@ -61,6 +62,8 @@ pub struct Deploy {
     pub bytes: Bytes,
     /// Whether the site serves it now.
     pub is_live: bool,
+    /// Whether the site served it at some time: the pointer was on it, and moved.
+    pub was_live: bool,
 }
 
 impl From<&control::Deploy> for Deploy {
@@ -71,6 +74,7 @@ impl From<&control::Deploy> for Deploy {
             files: deploy.files,
             bytes: deploy.bytes,
             is_live: deploy.is_live,
+            was_live: deploy.is_live,
         }
     }
 }
@@ -90,6 +94,8 @@ pub struct Attempt {
     pub finished: Option<Timestamp>,
     /// The deploy it made.
     pub deploy: Option<Deploy>,
+    /// What is known of it besides that.
+    pub facts: Facts,
 }
 
 impl Attempt {
@@ -102,7 +108,14 @@ impl Attempt {
             requested: job.requested,
             finished: job.finished,
             deploy,
+            facts: Facts::default(),
         }
+    }
+
+    /// The same attempt with what is known of it.
+    #[must_use]
+    pub fn known(self, facts: Facts) -> Self {
+        Self { facts, ..self }
     }
 
     /// Whether the build has not ended.
@@ -141,6 +154,44 @@ impl Render for Pill {
             JobState::Succeeded => html! { span.look::STATE.look::LIVE { (glyph) (&text) } }.render(out),
             _ => html! { span.look::STATE.look::BAD { (glyph) (&text) } }.render(out),
         }
+    }
+}
+
+/// What a build and its deploy came to, as one pill: the word says it, and the border and fill
+/// agree with it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Badge<'a>(pub(crate) &'a Attempt);
+
+impl Render for Badge<'_> {
+    fn render(&self, out: &mut dyn Sink) -> Result<(), Halt> {
+        let attempt = self.0;
+        match (attempt.state, &attempt.deploy) {
+            (JobState::Succeeded, Some(deploy)) if deploy.is_live => {
+                html! { span.look::STATE.look::LIVE { "live" } }.render(out)
+            }
+            (JobState::Succeeded, Some(deploy)) if deploy.was_live => {
+                html! { span.look::STATE.look::NONE { "was live" } }.render(out)
+            }
+            (JobState::Succeeded, Some(_)) => html! { span.look::STATE.look::PAUSED { "held back" } }.render(out),
+            (JobState::Refused, _) => html! { span.look::STATE.look::BAD { "refused" } }.render(out),
+            (JobState::Failed, _) => html! { span.look::STATE.look::BAD { "failed" } }.render(out),
+            (state, _) => Pill(state).render(out),
+        }
+    }
+}
+
+/// What a deploy holds, in a line: its pages when they were counted, its files and their size.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Holds<'a>(pub(crate) &'a Deploy, pub(crate) &'a Facts);
+
+impl Render for Holds<'_> {
+    fn render(&self, out: &mut dyn Sink) -> Result<(), Halt> {
+        let Self(deploy, facts) = self;
+        html! {
+            @if let Some(pages) = facts.pages { (pages) @if pages == 1 { " page, " } @else { " pages, " } }
+            (deploy.files) @if deploy.files == 1 { " file, " } @else { " files, " } (Escaped(deploy.bytes))
+        }
+        .render(out)
     }
 }
 

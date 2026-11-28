@@ -9,6 +9,7 @@
 //! - Every screen has an empty state that says what to do, and every failure is a [`Failure`]
 //!   with a code, a cause chain and a fix, shown as a page.
 
+mod approve;
 mod asset;
 mod dashboard;
 mod escaped;
@@ -22,6 +23,7 @@ mod stream;
 mod style;
 pub mod view;
 
+pub use approve::{Fingerprint, UserCode, Verdict};
 pub use asset::{Asset, Medium, Wobble};
 pub use dashboard::{Acted, Body, Dashboard, Download, Logged, Reply, Screens};
 pub use failure::{Cause, Code, Failure, FieldError, Fix, Part, Unrouted};

@@ -28,8 +28,8 @@ fn approved(machine: &Machine<'_>, browser: &rig::Browser<'_>, args: &[&str]) ->
     let waiting = machine.start(args);
     let fingerprint = waiting.until("fingerprint");
     let fingerprint = fingerprint.split_whitespace().last().unwrap().to_owned();
-    let asked = waiting.until("/v1/approve/");
-    let code = asked.split("/v1/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    let asked = waiting.until("/approve/");
+    let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
     let path = format!("/v1/approve/{code}");
 
     let seen = browser.send(("GET", &path), "");
@@ -250,8 +250,8 @@ fn a_key_nobody_approves_or_a_person_denies_is_a_sign_in_error_that_says_so() {
 
     // a person looks at the fingerprint and says no
     let waiting = laptop.start(&["login", "--wait", "30", "--poll", "1"]);
-    let asked = waiting.until("/v1/approve/");
-    let code = asked.split("/v1/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    let asked = waiting.until("/approve/");
+    let code = asked.split("/approve/").nth(1).unwrap().split(',').next().unwrap().to_owned();
     let path = format!("/v1/approve/{code}");
     let denied = owner.send(("delete", &path), "");
     assert_eq!(denied.status(), "200", "{}", denied.text);

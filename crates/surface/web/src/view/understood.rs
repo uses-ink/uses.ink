@@ -17,6 +17,7 @@ use crate::shell::{Frame, Glyph, View};
 use crate::style::look;
 use crate::view::block::{Empty, Id, Link};
 use crate::view::word::Word;
+use crate::view::worth::{Item, Worth};
 
 /// The kinds of decision, in the order the tables come: what turns out wrong most often first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -91,13 +92,14 @@ impl Understood {
         }
     }
 
-    /// Whether a decision is one to check: nothing said its value, so the default was taken.
+    /// Whether a decision is a guess: nothing said its value, so the default was taken. The full
+    /// list holds every guess; [`Worth`] picks the few to look at first.
     pub fn is_check(decision: &AnyDecision) -> bool {
-        decision.evidence().basis() == Basis::Assumed
+        Worth::is_guess(decision)
     }
 
     fn checks(&self) -> usize {
-        self.decisions.iter().filter(|decision| Self::is_check(decision)).count()
+        Worth::guesses(&self.decisions)
     }
 
     fn shown(&self, group: Group) -> Vec<&AnyDecision> {
@@ -134,8 +136,8 @@ impl View for Understood {
             } @else {
                 p.look::LINE {
                     (self.decisions.len()) " decisions, "
-                    @if self.checks() > 0 { span.look::FLAG { (self.checks()) " worth a look" } } @else { "none worth a look" }
-                    @if self.only == Only::Check { (Link(&all, "Show every decision")) } @else { (Link(&check, "Show only decisions to check")) }
+                    @if self.checks() > 0 { span.look::FLAG { (self.checks()) " guessed" } } @else { "none guessed" }
+                    @if self.only == Only::Check { (Link(&all, "Show every decision")) } @else if self.checks() > 0 { (Link(&check, "Show only the guesses")) }
                 }
                 @if self.only == Only::Everything { (Lazy(|out: &mut dyn Sink| self.looks(out))) }
                 @for group in Group::ALL { (Lazy(move |out: &mut dyn Sink| self.table(group, out))) }
@@ -146,44 +148,22 @@ impl View for Understood {
 }
 
 impl Understood {
-    /// The decisions to check, first and in the red pen, each with the line that pins it.
+    /// The guesses worth a look, first and in the red pen, each with the text that pins it, and
+    /// the link to every guess when more were made than are shown.
     fn looks(&self, out: &mut dyn Sink) -> Result<(), Halt> {
-        let checks: Vec<&AnyDecision> = self.decisions.iter().filter(|decision| Self::is_check(decision)).collect();
-        if checks.is_empty() {
-            return Ok(());
-        }
+        let ranked = Worth::ranked(&self.decisions);
+        let guesses = self.checks();
+        let all = format!("Show all {guesses} guesses");
+        let check = Path::check(&self.handle);
         html! {
             section aria-labelledby="look" {
                 h2 #look { "Worth a look" }
-                @for decision in &checks { (Look { handle: &self.handle, decision }) }
-            }
-        }
-        .render(out)
-    }
-}
-
-/// One decision to check, as an item: what it is about, why it is a guess, and how to pin it.
-#[derive(Clone, Copy, Debug)]
-struct Look<'a> {
-    handle: &'a Handle,
-    decision: &'a AnyDecision,
-}
-
-impl Render for Look<'_> {
-    fn render(&self, out: &mut dyn Sink) -> Result<(), Halt> {
-        let decision = self.decision;
-        let (code, subject) = (decision.code(), decision.subject());
-        let replay = Path::why(self.handle, &Asked { code, subject: subject.clone() });
-        let because = diag::Because(decision.evidence());
-        let pin = diag::PinCommand(&code, &subject);
-        let (about, name) = (Escaped(&subject), code.name());
-        html! {
-            div.look::ITEM {
-                span.look::RING aria-hidden="true" { "!" }
-                div {
-                    p { code.look::PATH { (about) } " " code.look::PATH { (name) } ": " (Escaped(diag::Value(decision))) }
-                    p.look::WHY { "chosen " (Escaped(because)) }
-                    p.look::META { "to pin it: " code.look::PATH { (Escaped(pin)) } " " (Link(&replay, "Replay the ladder")) }
+                @if ranked.is_empty() {
+                    p { "Nothing guessed changes what a visitor sees." }
+                }
+                @for worth in ranked.iter().take(Worth::CAP) { (Item { handle: &self.handle, worth }) }
+                @if guesses > ranked.len().min(Worth::CAP) {
+                    p { (Link(&check, &all)) }
                 }
             }
         }
@@ -198,13 +178,25 @@ impl Understood {
             return Ok(());
         }
         let caption = group.to_string();
+        let guessed = rows.iter().filter(|decision| Self::is_check(decision)).count();
+        let open = self.only == Only::Check;
+        let summary = format!("{caption}, {} decisions, {guessed} guessed", rows.len());
+        let grid = Lazy(|out: &mut dyn Sink| self.grid(&caption, &rows, out));
         html! {
-            div.look::TABLE role="region" aria-label=(&caption) tabindex=0 {
+            @if open { details open { summary { (&summary) } (&grid) } }
+            @else { details { summary { (&summary) } (&grid) } }
+        }
+        .render(out)
+    }
+
+    fn grid(&self, caption: &str, rows: &[&AnyDecision], out: &mut dyn Sink) -> Result<(), Halt> {
+        html! {
+            div.look::TABLE role="region" aria-label=(caption) tabindex=0 {
                 table {
-                    caption { (&caption) }
+                    caption { (caption) ", " (rows.len()) }
                     thead { tr { th scope="col" { "About" } th scope="col" { "Decision" } th scope="col" { "Value" } th scope="col" { "From" } th scope="col" { "Check" } th scope="col" { "Why" } } }
                     tbody {
-                        @for decision in &rows { (Row { handle: &self.handle, decision }) }
+                        @for decision in rows { (Row { handle: &self.handle, decision }) }
                     }
                 }
             }

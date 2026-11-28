@@ -10,7 +10,8 @@ use model::{
     AnyDecision, Bytes, ContentPath, Decision, DefaultReason, DeployId, Diagnostic, Evidence, ExternalUrl, Problem,
     Span,
 };
-use uses_ink_web::view::{Attempt, Deploy, Pointer};
+use std::time::Duration;
+use uses_ink_web::view::{Attempt, Change, Deploy, Facts, Origin, Pointer, Reason};
 
 impl Fixtures {
     pub(crate) fn handle() -> Handle {
@@ -53,6 +54,7 @@ impl Fixtures {
             files: 23,
             bytes: Bytes(412_000),
             is_live: live,
+            was_live: live || digit == 'b',
         }
     }
 
@@ -65,6 +67,33 @@ impl Fixtures {
             finished: (!matches!(state, JobState::Queued | JobState::Running))
                 .then(|| Self::at("2026-11-27T09:30:12Z")),
             deploy,
+            facts: Facts::default(),
+        }
+    }
+
+    /// What a build's log and manifests say of a deploy that changed three pages.
+    pub(crate) fn made_facts() -> Facts {
+        let commit = "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2".to_owned();
+        let page = |name: &str| name.to_owned();
+        Facts {
+            origin: Origin::Git { branch: Some("main".to_owned()), commit },
+            wall: Some(Duration::from_millis(3_240)),
+            ..Facts::default()
+        }
+        .paged(23)
+        .changed(Change {
+            added: vec![page("/posts/new/")],
+            edited: vec![page("/"), page("/about/")],
+            removed: vec![],
+        })
+    }
+
+    /// What a refused build's log says.
+    pub(crate) fn failed_facts() -> Facts {
+        Facts {
+            reason: Some(Reason { code: "link.target.missing".to_owned(), subject: Some("posts/tools.md".to_owned()) }),
+            wall: Some(Duration::from_millis(210)),
+            ..Facts::default()
         }
     }
 
@@ -91,6 +120,18 @@ impl Fixtures {
             .into(),
             Decision::<Date>::new(File(old.clone()), None, Evidence::Default { reason: DefaultReason::NothingMatched })
                 .into(),
+            Decision::<Title>::new(
+                File(Self::path("posts/notes.md")),
+                "notes".to_owned(),
+                Evidence::Default { reason: DefaultReason::NothingMatched },
+            )
+            .into(),
+            Decision::<Ignored>::new(
+                File(Self::path("drafts/wip.md")),
+                true,
+                Evidence::Default { reason: DefaultReason::NothingMatched },
+            )
+            .into(),
             Decision::<Ignored>::new(
                 File(Self::path("LICENSE")),
                 true,

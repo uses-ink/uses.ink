@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 build.workspace = true
+config.workspace = true
 control.workspace = true
 diag.workspace = true
 engine.workspace = true

@@ -29,6 +29,32 @@ pub struct Owned {
     pub created: Timestamp,
 }
 
+/// A member of an organization, as the list shows them: the account id, the role, and what the
+/// owner who added them typed to call them, when they typed anything. There is no address: the
+/// dashboard knows none of an account, and a page that looked one up would tell anyone who can add
+/// a member whether an address has an account.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Person {
+    /// The person's account.
+    pub account: Id<AccountKind>,
+    /// What they may do there.
+    pub role: Role,
+    /// What the owner called them.
+    pub label: Option<String>,
+}
+
+impl Render for Person {
+    fn render(&self, out: &mut dyn Sink) -> Result<(), Halt> {
+        html! {
+            li {
+                @if let Some(label) = &self.label { strong { (Escaped(label)) } " " }
+                code.look::PATH { (self.account.to_string()) } " " (Escaped(self.role))
+            }
+        }
+        .render(out)
+    }
+}
+
 /// An organization the person is a member of (decision 0095).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Joined {
@@ -38,8 +64,8 @@ pub struct Joined {
     pub name: String,
     /// What the person may do there.
     pub role: Role,
-    /// Who is in it: their account ids and roles, owners first.
-    pub people: Vec<(Id<AccountKind>, Role)>,
+    /// Who is in it, owners first.
+    pub people: Vec<Person>,
 }
 
 impl Joined {
@@ -171,13 +197,14 @@ impl Account {
             section.look::CARD aria-label=(Escaped(&joined.name)) {
                 h3 { (Escaped(&joined.name)) }
                 p.look::META { "You are " (Escaped(joined.role)) ", " (joined.members()) " members. Id " code.look::PATH { (org) } }
-                ul { @for (account, role) in &joined.people { li { code.look::PATH { (account.to_string()) } " " (Escaped(*role)) } } }
+                ul { @for person in &joined.people { (person) } }
                 details {
                     summary { "Change who is in " (Escaped(&joined.name)) }
                     (Post { to: &add, name: "Add a member", body: html! {
                         div.look::STACK {
                             input type=(InputType::Hidden) name="org" value=(org);
                             label { "Account id" input type=(InputType::Text) name="account" autocomplete="off" required; }
+                            label { "What to call them" input type=(InputType::Text) name="label" autocomplete="off" maxlength="64"; }
                             (&Roles("reader"))
                             button type=(ButtonType::Submit) { "Add the member" }
                         }

@@ -10,7 +10,7 @@ use uses_ink_web::view::{Build, Ended as How, Outcome};
 impl Fixtures {
     pub(crate) fn events() -> Vec<Event> {
         vec![
-            Event::Started { build: Self::build(1), trigger: Trigger::Push },
+            Event::Started { build: Self::build(1), trigger: Trigger::Push, reference: None },
             Event::Decided(Self::decisions().remove(0)),
             Event::Diagnosed(Self::problem()),
             Event::Rendered { files: 23, bytes: Bytes(412_000) },
@@ -25,7 +25,7 @@ impl Fixtures {
 
     pub(crate) fn refused() -> Vec<Event> {
         vec![
-            Event::Started { build: Self::build(2), trigger: Trigger::Manual },
+            Event::Started { build: Self::build(2), trigger: Trigger::Manual, reference: None },
             Event::Refused(Self::problem()),
             Event::Finished { status: Ended::Refused, wall: Duration::from_millis(210) },
         ]

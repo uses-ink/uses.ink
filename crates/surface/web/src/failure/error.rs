@@ -225,6 +225,10 @@ pub enum FieldError {
     Account(control::IdError),
     /// Not a role.
     Role(control::UnknownRole),
+    /// Not a label for a member.
+    Label(control::MemberLabelError),
+    /// Not the shape of a fingerprint: 4 to 64 letters, digits and dashes.
+    Fingerprint,
 }
 
 impl fmt::Display for FieldError {
@@ -236,6 +240,10 @@ impl fmt::Display for FieldError {
             Self::Org(_) => out.write_str("not an organization's name"),
             Self::Account(_) => out.write_str("not an account id"),
             Self::Role(_) => out.write_str("not a role"),
+            Self::Label(_) => out.write_str("not a label"),
+            Self::Fingerprint => {
+                out.write_str("not a fingerprint: it is letters, digits and dashes, as the terminal prints it")
+            }
         }
     }
 }
@@ -249,6 +257,8 @@ impl Error for FieldError {
             Self::Org(source) => Some(source),
             Self::Account(source) => Some(source),
             Self::Role(source) => Some(source),
+            Self::Label(source) => Some(source),
+            Self::Fingerprint => None,
         }
     }
 }

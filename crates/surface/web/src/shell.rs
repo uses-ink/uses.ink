@@ -26,6 +26,12 @@ impl Frame {
         Self { site: Some(handle.clone()), here: Some(here) }
     }
 
+    /// The frame of a page of a signed-in person that is no screen of a site: the rail offers the
+    /// person's own tab and no site's.
+    pub const fn elsewhere() -> Self {
+        Self { site: None, here: Some(Screen::Elsewhere) }
+    }
+
     /// The frame of the Account screen.
     pub const fn account() -> Self {
         Self { site: None, here: Some(Screen::Account) }
