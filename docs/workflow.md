@@ -253,7 +253,8 @@ farm test
 ```
 
 On a warm target a package-scoped check or test takes seconds. Never run the whole gate after an
-edit.
+edit. What each case costs, and how to measure it again, is in [build speed](build-speed.md).
+The CLI's integration tests are one binary, so a test is named `file::test`: `-E 'test(/^push::/)'` runs one file.
 
 The terminal gets a header (host, slot, time queued and run, the command), then a summary. For
 nextest it is the counts and every `FAIL` or `TIMEOUT` test with its output, at most 60 lines
