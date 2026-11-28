@@ -476,6 +476,19 @@ impl Sheet<'_> {
             Cut::Whole => drawing.name.as_str(),
             Cut::Open(name) => name,
         };
+        Ok(Picture {
+            size: drawing.size,
+            stretch: drawing.stretch,
+            reveal: drawing.reveal,
+            fills: self.fills(cut, name)?,
+            strokes: self.strokes(cut, name)?,
+            words: self.words()?,
+        })
+    }
+
+    /// The patches of the drawing that `cut` keeps, each shifted off its lines.
+    fn fills(&self, cut: Cut<'_>, name: &str) -> Result<Vec<Painted>, Problem> {
+        let drawing = self.drawing;
         let mut fills = Vec::new();
         for fill in drawing.fill.iter().filter(|f| cut.keeps(f.head)) {
             for line in self.lines(&fill.shape)? {
@@ -488,9 +501,14 @@ impl Sheet<'_> {
                 });
             }
         }
-        let hand = Hand::from(&drawing.hand);
+        Ok(fills)
+    }
+
+    /// The pencil strokes of the drawing that `cut` keeps.
+    fn strokes(&self, cut: Cut<'_>, name: &str) -> Result<Vec<Painted>, Problem> {
+        let hand = Hand::from(&self.drawing.hand);
         let mut strokes = Vec::new();
-        for stroke in drawing.stroke.iter().filter(|s| cut.keeps(s.head)) {
+        for stroke in self.drawing.stroke.iter().filter(|s| cut.keeps(s.head)) {
             for line in self.lines(&stroke.line)? {
                 let mut chance = Mulberry::from(Seed::of(name).and(strokes.len()));
                 let traced = hand.trace(&line, &mut chance);
@@ -501,6 +519,12 @@ impl Sheet<'_> {
                 });
             }
         }
+        Ok(strokes)
+    }
+
+    /// The captions of the drawing, each checked against the glyphs of its face.
+    fn words(&self) -> Result<Vec<Words>, Problem> {
+        let drawing = self.drawing;
         let mut words = Vec::new();
         for caption in &drawing.text {
             if let Some(letter) = caption.say.chars().find(|letter| !caption.face.glyphs().contains(*letter)) {
@@ -515,7 +539,7 @@ impl Sheet<'_> {
                 say: caption.say.clone(),
             });
         }
-        Ok(Picture { size: drawing.size, stretch: drawing.stretch, reveal: drawing.reveal, fills, strokes, words })
+        Ok(words)
     }
 }
 
