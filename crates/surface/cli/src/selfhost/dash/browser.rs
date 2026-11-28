@@ -318,6 +318,16 @@ impl<A: Answers> Browser<'_, A> {
         Ok(joined)
     }
 
+    /// Removes the site once its handle is typed and a passkey signed the session in recently.
+    async fn removed(&self, site: &control::Site, confirmed: &Handle) -> Result<(), Failure> {
+        if *confirmed != site.handle {
+            return Err(Failure::Confirm { expected: site.handle.clone() });
+        }
+        self.stepped().await?;
+        self.pages.control.remove_site(site.id, System.now()).await?;
+        Ok(())
+    }
+
     /// Refuses a session that no passkey signed in within the step-up window, as the API's own
     /// routes do for a change of credentials (`docs/auth.md` section 8).
     async fn stepped(&self) -> Result<(), Failure> {
@@ -533,21 +543,22 @@ impl<A: Answers> Screens for Browser<'_, A> {
             Action::Resume => {
                 control.resume(site.id, now).await?;
             }
-            Action::Remove { confirmed } => {
-                if *confirmed != site.handle {
-                    return Err(Failure::Confirm { expected: site.handle });
-                }
-                control.remove_site(site.id, now).await?;
-            }
+            Action::Remove { confirmed } => self.removed(&site, confirmed).await?,
             Action::Claim { name } => {
                 let token = control::Token::from_bytes(Self::draw()?);
                 control.claim_domain(control::NewClaim { site: site.id, name: name.clone(), token, at: now }).await?;
             }
             Action::Prove { name } => self.prove(site.id, name).await?,
-            Action::Unclaim { name } => control.remove_domain(site.id, name, now).await?,
-            Action::RepoClaim | Action::RepoProve | Action::RepoRotate | Action::RepoRelease => {
+            Action::Unclaim { name } => {
+                self.stepped().await?;
+                control.remove_domain(site.id, name, now).await?;
+            }
+            Action::RepoClaim | Action::RepoRotate | Action::RepoRelease => {
+                // a claim and a rotation show the webhook secret, and a release drops it
+                self.stepped().await?;
                 return self.repository(&site, action).await;
             }
+            Action::RepoProve => return self.repository(&site, action).await,
             _ => return Err(Failure::Unrouted { source: Unrouted::Path }),
         }
         Ok(Acted::Done)

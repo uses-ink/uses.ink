@@ -185,3 +185,54 @@ fn starting_passkey_sign_ins_is_limited_per_source() {
     assert_eq!(limited.problem(), "auth.rate.limited", "{}", limited.text);
     assert!(limited.header("retry-after").is_some(), "{}", limited.text);
 }
+
+/// The change of a site that destroys, and the secret a repository shows, need a passkey sign-in
+/// within the step-up window once the account has a passkey; with none they go through as before.
+#[test]
+fn destroying_a_site_or_a_domain_needs_a_step_up_once_a_passkey_exists() {
+    let server = Server::start("destroy", &["--site-ttl", "0"]);
+    let origin = server.api.clone();
+    let mut link = owner(&server);
+    let machine = {
+        let mut machine = server.machine("laptop");
+        machine.dir = server.root.join("site");
+        std::fs::create_dir_all(&machine.dir).unwrap();
+        machine
+    };
+    let login = machine.ink(&["login", "--data", server.data.to_str().unwrap(), "--label", "e2e"]);
+    assert_eq!(login.code, 0, "{}{}", login.out, login.err);
+    machine.write("index.md", "# One\n");
+    let init = machine.ink(&["init", "--handle", "diary", "--json"]);
+    assert_eq!(init.code, 0, "{}{}", init.out, init.err);
+    let pushed = machine.ink(&["push", "--wait", "30", "--json"]);
+    assert_eq!(pushed.code, 0, "{}{}{}", pushed.out, pushed.err, server.said());
+
+    // no passkey yet: the session is as fresh as any, and a domain is let go with no step-up
+    let unclaimed = link.send(("POST", "/diary/unclaim"), "name=notes.example.org");
+    assert_ne!(unclaimed.status(), "403", "nothing to step up to: {}", unclaimed.text);
+
+    let phone = Authenticator::synced(1, &origin, HOST);
+    let options = link.send(("POST", "/v1/passkeys/options"), &json!({ "label": "phone" }).to_string());
+    let handle = sig::Base64::decode_vec(options.json()["user"]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(register(&mut link, &phone, "phone").status(), "201");
+
+    // now the link's session is stale: the site stays, whatever is typed
+    for (route, body) in [
+        ("/diary/remove", "confirm=diary"),
+        ("/diary/unclaim", "name=notes.example.org"),
+        ("/diary/repo-rotate", ""),
+        ("/diary/repo-claim", ""),
+        ("/diary/repo-release", ""),
+    ] {
+        let stale = link.send(("POST", route), body);
+        assert_eq!(stale.status(), "403", "{route}: {}", stale.text);
+        assert!(stale.body().contains("auth.step-up.required"), "{route}: {}", stale.body());
+    }
+    assert_eq!(link.send(("GET", "/diary"), "").status(), "200", "the site is still there");
+
+    let (fresh, signed) = sign_in(&server, &phone, &handle);
+    assert_eq!(signed.status(), "200", "{}", signed.text);
+    let removed = fresh.send(("POST", "/diary/remove"), "confirm=diary");
+    assert_eq!(removed.status(), "303", "a passkey session is a step-up: {}", removed.text);
+    assert_eq!(fresh.send(("GET", "/diary"), "").status(), "404", "the site is gone");
+}
