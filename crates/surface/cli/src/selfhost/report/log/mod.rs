@@ -40,6 +40,7 @@ pub enum Shape {
 /// What a logger shows and how.
 #[derive(Debug)]
 struct Settings {
+    machine: bool,
     shape: Shape,
     floor: Level,
     requests: bool,
@@ -67,9 +68,20 @@ impl Logger {
         };
         let look = Look { colour: look.colour && shape == Shape::Human, ..look };
         Self {
-            settings: Arc::new(Settings { shape, floor, requests: io.says(Say::Notices), zone: serve.log_time }),
+            settings: Arc::new(Settings {
+                machine,
+                shape,
+                floor,
+                requests: io.says(Say::Notices),
+                zone: serve.log_time,
+            }),
             sink: Arc::new(Mutex::new(Writer::new(std::io::stderr(), look))),
         }
+    }
+
+    /// Whether stderr is a machine channel and stdout the one document a script reads (`--json`).
+    pub(crate) fn machine(&self) -> bool {
+        self.settings.machine
     }
 
     /// Whether `event` is shown: at or above the level, and an ordinary request only when asked.

@@ -19,11 +19,37 @@ use crate::selfhost::product::Unready;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum Transport {
     /// Written to this terminal's standard output, links included: for a first run and for
-    /// development, with no mail server.
+    /// development, with no mail server. With `--json`, standard output is the one document of the
+    /// start, so the mail is written to standard error instead.
     #[default]
     Stdout,
     /// Sent to an SMTP server.
     Smtp,
+}
+
+/// The stream printed mail is written to.
+#[derive(Debug)]
+pub(crate) enum Printed {
+    /// Standard output, where a person watching the terminal reads the link.
+    Out(std::io::Stdout),
+    /// Standard error, when standard output is a document a script reads (`--json`).
+    Err(std::io::Stderr),
+}
+
+impl std::io::Write for Printed {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Out(stream) => stream.write(bytes),
+            Self::Err(stream) => stream.write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Out(stream) => stream.flush(),
+            Self::Err(stream) => stream.flush(),
+        }
+    }
 }
 
 /// How the connection to the SMTP server is secured.
@@ -316,10 +342,14 @@ impl Flags {
         text.parse().map_err(Self::setting("--login-base"))
     }
 
-    /// The mail adapter the flags choose.
-    pub(crate) fn sender(&self) -> Result<Sender, Unready> {
+    /// The mail adapter the flags choose. `machine` is whether standard output is a document a
+    /// script reads, which printed mail must not be mixed into.
+    pub(crate) fn sender(&self, machine: bool) -> Result<Sender, Unready> {
         match self.mail {
-            Transport::Stdout => Ok(Sender::Printed(mail::Stdout::new(std::io::stdout()))),
+            Transport::Stdout => {
+                let stream = if machine { Printed::Err(std::io::stderr()) } else { Printed::Out(std::io::stdout()) };
+                Ok(Sender::Printed(mail::Stdout::new(stream)))
+            }
             Transport::Smtp => {
                 let need = |flag| Self::setting("--mail")(Missing { flag, needed_by: "--mail smtp" });
                 let host = self.smtp_host.clone().ok_or_else(|| need("--smtp-host"))?;
@@ -365,8 +395,8 @@ impl Flags {
 /// The mail adapter in use.
 #[derive(Debug)]
 pub(crate) enum Sender {
-    /// Messages written to standard output.
-    Printed(mail::Stdout<std::io::Stdout>),
+    /// Messages written to standard output, or to standard error under `--json`.
+    Printed(mail::Stdout<Printed>),
     /// Messages sent over SMTP.
     Smtp(Box<Mail>),
 }

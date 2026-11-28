@@ -181,7 +181,7 @@ impl Product {
         let secure = Flags::secure(site)?;
         let base = flags.base(site, &settings.api_host)?;
         let (sign, rates) = (flags.settings(), flags.rates());
-        let (courier, outbox, capacity) = Self::courier(flags)?;
+        let (courier, outbox, capacity) = Self::courier(flags, told.machine())?;
         let db_for_keys = Arc::clone(&db);
         let db_for_roster = Arc::clone(&db);
         let entry = flags.step_up_window.into_iter().fold(SignIn::new(db, sign), SignIn::with_window);
@@ -286,11 +286,11 @@ impl Product {
     }
 
     /// The mail courier, its outbox and the outbox's capacity.
-    fn courier(flags: &Flags) -> Result<(Courier<Sender, System>, Outbox, usize), Unready> {
+    fn courier(flags: &Flags, machine: bool) -> Result<(Courier<Sender, System>, Outbox, usize), Unready> {
         let capacity = flags.outbox.unwrap_or(Flags::OUTBOX);
         let outbox = Outbox::new(capacity);
         let rest = flags.courier_rest.unwrap_or(Flags::REST).duration();
-        Ok((Courier::new(outbox.clone(), flags.sender()?, System, rest), outbox, capacity))
+        Ok((Courier::new(outbox.clone(), flags.sender(machine)?, System, rest), outbox, capacity))
     }
 
     /// The edge's lookup over its own control plane and blob directory.

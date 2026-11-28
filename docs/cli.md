@@ -689,6 +689,13 @@ Built (decision 0210). The result is the address, alone on stdout. Everything el
 report, which is one typed `Startup` value written as text here and as `uses.serve/v2` with `--json`
 (and by `--print-config`, which prints it from the flags alone and starts nothing), then the log.
 
+The first-run link is the product of the start, so it is never hidden: `-qq` still prints it, alone, on
+stderr. With `--json` stdout is the start report and nothing after it, and the report carries the link as
+`admin.link`. That link is a credential: opening it signs in as the owner, once, within `admin.valid`
+seconds, so a script that captures the report must treat it as a secret and not write it to a shared log.
+Sign-in mail printed by `--mail stdout` goes to stdout, and to stderr under `--json` so the document stays
+one document.
+
 ```text
 $ ink serve --data ./state --upload-bytes 536870912
 http://127.0.0.1:8080

@@ -466,3 +466,67 @@ fn requests_signed_for_the_origins_port_are_taken_whatever_port_is_listened_on()
     let listed = site.signed(("GET", "/v1/sites"), &key, b"");
     assert_eq!(listed.status(), "200", "{}", listed.text);
 }
+
+/// With `--json` standard output is the start's one document and nothing after it: the sign-in
+/// mail a person asks for is written to standard error, where the log is.
+#[test]
+fn with_json_the_sign_in_mail_goes_to_stderr_and_stdout_stays_one_document() {
+    use std::io::{BufRead as _, BufReader, Read as _};
+    let root = scratch("json-mail");
+    let out = build(&root);
+    let data = root.join("data");
+    let mut child = Killed(
+        std::process::Command::new(env!("CARGO_BIN_EXE_ink"))
+            .args(["--json", "serve", out.to_str().unwrap(), "--addr", "127.0.0.1:0", "--data", data.to_str().unwrap()])
+            .args(["--signup", "open"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut stdout = BufReader::new(child.0.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    let document: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let port: u16 = document["address"].as_str().unwrap().rsplit(':').next().unwrap().parse().unwrap();
+    let host = document["urls"]["dashboard"].as_str().unwrap().trim_start_matches("http://").to_owned();
+    let (sent, heard) = std::sync::mpsc::channel();
+    let stderr = child.0.stderr.take().unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if sent.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let body = r#"{"address":"ann@example.org"}"#;
+    let asked = format!(
+        "POST /v1/login HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let started = std::time::Instant::now();
+    loop {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(asked.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).ok();
+        if answer.contains(" 202 ") {
+            break;
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "no 202: {answer}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let mut seen = String::new();
+    while !seen.contains("/login/") {
+        let said = heard.recv_timeout(std::time::Duration::from_secs(20)).unwrap_or_else(|_| panic!("no mail: {seen}"));
+        seen.push_str(&said);
+        seen.push('\n');
+    }
+    assert!(seen.contains("ann@example.org"), "{seen}");
+    child.0.kill().unwrap();
+    child.0.wait().unwrap();
+    let mut rest = String::new();
+    stdout.read_to_string(&mut rest).unwrap();
+    assert_eq!(rest, "", "stdout held more than the one document");
+}

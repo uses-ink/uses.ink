@@ -262,7 +262,8 @@ not probe codes.
 - The image's healthcheck asks `/healthz` on `127.0.0.1`, which answers `200` only for a host no site
   has (decision 0051), so it works with sites and an API host of any name.
 - Without `--mail smtp`, sign-in mail is printed to the container's standard output, links
-  included: `docker logs` is where the first-run link is on a first run.
+  included: `docker logs` is where the first-run link is on a first run. With `--json` standard
+  output is the start's one document, so the mail is printed to standard error instead.
 - A bind mount at `/data` must be owned by `65532:65532`. A named volume takes the image's owner.
 - Nothing needs a shell in the image; to run `ink` from it, name the command:
   `docker run --rm uses-ink --version`.
