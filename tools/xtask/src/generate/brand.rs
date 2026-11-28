@@ -750,9 +750,9 @@ impl fmt::Display for Picture {
     }
 }
 
-/// A square of one paint-box colour for the stylesheets to lay as a nine-slice: the ragged patch
-/// a bucket fill leaves, drawn by the pen at build time so a box of any size has a painted edge
-/// and no script draws it. Two hands, so neighbours do not match.
+/// A patch of one paint-box colour for the stylesheets to lay as a nine-slice, its edges repeated
+/// (decision 0361): the ragged patch a bucket fill leaves, drawn by the pen at build time so a box
+/// of any size has a painted edge and no script draws it. Two hands, so neighbours do not match.
 #[derive(Debug, Clone, Copy)]
 struct Patch {
     colour: Colour,
@@ -777,10 +777,10 @@ impl fmt::Display for Patch {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut chance = Mulberry::from(Seed::of("patch").and(self.colour.name()).and(self.hand));
         let paths = Swatch.draw(&Hand::default(), &Swatch::marker(), &mut chance);
-        let side = Swatch::PIXELS;
+        let (width, height) = (Swatch::WIDTH, Swatch::HEIGHT);
         write!(
             out,
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}" width="{side}" height="{side}" preserveAspectRatio="none">"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" preserveAspectRatio="none">"#
         )?;
         for path in &paths {
             write!(out, r#"<path d="{path}" fill="{}"/>"#, self.colour.rgb())?;

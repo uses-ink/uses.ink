@@ -14,6 +14,8 @@
 //! assert_eq!(paths.len(), 4);
 //! ```
 
+use alloc::vec;
+use alloc::vec::Vec;
 use core::borrow::Borrow;
 
 use crate::centreline::{Centreline, Ellipse};
@@ -109,38 +111,90 @@ impl Mark for Fill {
     }
 }
 
-/// A square of paint to lay as a nine-slice (`border-image` with `fill`): a bucket fill whose
-/// ragged edge runs through the middle of a band `BAND` wide round the square, so the stylesheet
-/// cuts the band off as the slice and the edge lands exactly on the box it is laid on. Its edges
-/// stretch along their own length, so a box of any size has a painted edge of one thickness.
+/// A patch of paint to lay as a nine-slice (`border-image` with `fill` and `round`): a bucket fill
+/// whose ragged edge runs through the middle of a band [`BAND`](Self::BAND) wide round the patch,
+/// so the stylesheet cuts the band off as the slice and the edge lands exactly on the box it is
+/// laid on.
 ///
-/// It is the mark of [`Fill`] with no shift (the stylesheet moves the box) drawn by
-/// [`Swatch::marker`], a highlighter whose jitter is high enough to show on an edge that
-/// stretches.
+/// Its edges are one short tile each, [`TILE_X`](Self::TILE_X) pixels along the top and the
+/// bottom and [`TILE_Y`](Self::TILE_Y) along the sides, drawn so that the tile joins itself end
+/// to end: the stylesheet repeats it (`round`) instead of stretching it, so a box of any size has
+/// the edge of one wobble, at about the size it was drawn. A long edge squeezed into a short box
+/// is what made the old square's edge fuzzy, its ragged points a pixel or two apart.
+///
+/// The edge is the curve through the midpoints of control points [`STEP`](Self::STEP) apart, each
+/// off its line by up to [`JITTER`](Self::JITTER) pixels, the highlighter's own. A tile starts and
+/// ends on the midpoint to the next control, so the controls before its first and after its last
+/// are the last and the first again: the corners are those controls, which is why they are not
+/// jittered on their own. [`Swatch::marker`] is the pass-through tool the controls go through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Swatch;
 
 impl Swatch {
-    /// The side of the square, in pixels.
-    pub const SIDE: f64 = 320.0;
-
-    /// The side of the square, as a whole number for the file that holds it.
-    pub const PIXELS: u32 = 320;
-
     /// The width of the band round it, in pixels: the slice of the nine-slice.
     pub const BAND: f64 = 16.0;
 
-    /// The highlighter that paints it.
+    /// How far apart the controls of an edge are: twice the corner's reach, so a corner sits on
+    /// the band's middle.
+    pub const STEP: f64 = 16.0;
+
+    /// How far a control may miss its line, across, in pixels: the highlighter's default.
+    pub const JITTER: f64 = 1.6;
+
+    /// The length of the tile along the top and the bottom, in pixels.
+    pub const TILE_X: f64 = 4.0 * Self::STEP;
+
+    /// The length of the tile along the sides, in pixels.
+    pub const TILE_Y: f64 = 2.0 * Self::STEP;
+
+    /// The width of the drawing, in pixels, as a whole number for the file that holds it.
+    pub const WIDTH: u32 = 96;
+
+    /// The height of the drawing, in pixels, as a whole number for the file that holds it.
+    pub const HEIGHT: u32 = 64;
+
+    /// The tool its controls go through: it adds nothing, since each edge of a highlighter's pass
+    /// would otherwise be cut into steps of its own that no tile could repeat.
     pub const fn marker() -> Highlighter {
-        Highlighter { spacing: 14.0, jitter: 3.0 }
+        Highlighter { spacing: 1000.0, jitter: 0.0 }
+    }
+
+    /// `N` offsets across an edge, each up to [`JITTER`](Self::JITTER) wide.
+    fn offsets<const N: usize, C: Chance>(chance: &mut C) -> [f64; N] {
+        core::array::from_fn(|_| (chance.draw() - 0.5) * Self::JITTER)
+    }
+
+    /// The `k`th control of an edge that starts a band in, `step` along.
+    fn along(k: u8) -> f64 {
+        Self::BAND + (f64::from(k) + 0.5) * Self::STEP
+    }
+
+    /// The controls, clockwise from the top left corner: a corner is the control the edge before
+    /// it ends on and the edge after it starts from, so it takes its offset across each edge from
+    /// the control that edge repeats.
+    fn controls<C: Chance>(chance: &mut C) -> Vec<Point> {
+        let (width, height) = (f64::from(Self::WIDTH), f64::from(Self::HEIGHT));
+        let (near, right, bottom) = (Self::BAND / 2.0, width - Self::BAND / 2.0, height - Self::BAND / 2.0);
+        let top: [f64; 4] = Self::offsets(chance);
+        let side: [f64; 2] = Self::offsets(chance);
+        let base: [f64; 4] = Self::offsets(chance);
+        let left: [f64; 2] = Self::offsets(chance);
+        let mut points = vec![Point::new(near + left[0], near + top[3])];
+        points.extend((0u8..).zip(top).map(|(k, off)| Point::new(Self::along(k), near + off)));
+        points.push(Point::new(right + side[1], near + top[0]));
+        points.extend((0u8..).zip(side).map(|(k, off)| Point::new(right + off, Self::along(k))));
+        points.push(Point::new(right + side[0], bottom + base[3]));
+        points.extend((0u8..).zip(base).map(|(k, off)| Point::new(width - Self::along(k), bottom + off)));
+        points.push(Point::new(near + left[1], bottom + base[0]));
+        points.extend((0u8..).zip(left).map(|(k, off)| Point::new(near + off, height - Self::along(k))));
+        points
     }
 }
 
 impl Mark for Swatch {
+    /// One path: the corners and the controls of each edge.
     fn draw<T: Tool, C: Chance>(&self, hand: &Hand, tool: &T, chance: &mut C) -> Paths {
-        let (near, far) = (Self::BAND / 2.0, Self::SIDE - Self::BAND / 2.0);
-        let behind = Rectangle { top_left: Point::new(near, near), bottom_right: Point::new(far, far) };
-        Fill { behind, shift: Point::new(0.0, 0.0) }.draw(hand, tool, chance)
+        tool.ink(&Self::controls(chance).into_iter().collect(), hand, chance).into()
     }
 }
 

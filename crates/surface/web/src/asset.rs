@@ -305,12 +305,12 @@ impl Sketch {
         Self { width: 200, height: 8, tone: Colour::Pen, strokes }
     }
 
-    /// A patch of paint: a square whose edge is ragged, for a nine-slice. It is the bucket's own mark
+    /// A patch of paint: a small rectangle whose edge is ragged and repeats, for a nine-slice. It is the bucket's own mark
     /// (`freehand::mark::Swatch`), drawn from a fixed name.
     fn patch(paint: Paint, wobble: Wobble) -> Self {
         let mut chance = Mulberry::from(Seed::of("patch").and(paint.colour().name()).and(wobble.number()));
         let strokes = Swatch.draw(&Self::hand(), &Swatch::marker(), &mut chance);
-        Self { width: Swatch::PIXELS, height: Swatch::PIXELS, tone: paint.colour(), strokes }
+        Self { width: Swatch::WIDTH, height: Swatch::HEIGHT, tone: paint.colour(), strokes }
     }
 
     /// A smiling face: a ring, two dots and a smile.

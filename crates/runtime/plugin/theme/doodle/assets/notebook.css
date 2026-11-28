@@ -1,4 +1,4 @@
-/* The stylesheet of the hand-drawn look (`look = "uses-ink"`, decisions 0180 and 0181): the
+/* The stylesheet of the doodle theme (`ink:theme-doodle`, decisions 0180, 0181 and 0360): the
    doodle design pass. White paper, black pencil, one red pen for uses.ink speaking, the bucket
    yellow for the one thing to click. Every drawn mark is a file under /marks, drawn by the pen
    (`cargo xtask brand`); this sheet only lays them out. It follows the reader mock
@@ -13,12 +13,12 @@
 
 /* the paper is white in every setting: the look has no dark scheme, and the highlighter's colours
    would not read on a dark one */
-/* the ragged patches of paint a bucket fill leaves (`cargo xtask brand`, decision 0290): laid as a nine-slice on a box's
+/* the ragged patches of paint a bucket fill leaves (`cargo xtask brand`, decision 0290): laid as a nine-slice with repeated edges (decision 0361) on a box's
    ::before, moved 5 px right and 4 px down so the fill misses the lines drawn on the box */
 :root { --bucket-1: url(/marks/patch-bucket-1.svg); --bucket-2: url(/marks/patch-bucket-2.svg); --sky-1: url(/marks/patch-sky-1.svg); --sky-2: url(/marks/patch-sky-2.svg); --mint-1: url(/marks/patch-mint-1.svg); --mint-2: url(/marks/patch-mint-2.svg); --pink-1: url(/marks/patch-pink-1.svg); --pink-2: url(/marks/patch-pink-2.svg); }
 .hand-go::before, .hand-panel blockquote::before, .hand-panel li > pre::before, .quiet-callout::before, .quiet-pager a:hover::before, .quiet-pager a:focus-visible::before {
   content: ""; position: absolute; inset: 0; z-index: -1; translate: 5px 4px; pointer-events: none;
-  border: 1px solid transparent; border-image: var(--patch, var(--bucket-1)) 16 fill / 16px / 8px stretch;
+  border: 1px solid transparent; border-image: var(--patch, var(--bucket-1)) 16 fill / 16px / 8px round;
 }
 /* a box that is filled wears its frame on ::after, above its fill, since a fill behind the box's own border would cover the lines */
 .hand-go::after, .hand-panel blockquote::after, .hand-panel li > pre::after, .quiet-callout::after, .quiet-pager a::after {

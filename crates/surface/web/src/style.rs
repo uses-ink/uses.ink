@@ -117,7 +117,7 @@ unspliced::css! {
         border-image-slice: 16 fill;
         border-image-width: 16px;
         border-image-outset: 8px;
-        border-image-repeat: stretch;
+        border-image-repeat: round;
     }
 
     .open { position: absolute; top: 2.75rem; right: 3.5rem; z-index: 3; padding: 0.625rem 1rem; font-size: 1.25rem; font-weight: 700; text-decoration: none; --patch: var(--mint-1); }

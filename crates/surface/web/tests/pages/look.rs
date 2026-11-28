@@ -72,7 +72,7 @@ fn the_strokes_are_drawn_the_same_every_time_and_the_three_hands_differ() {
 }
 
 #[test]
-fn a_patch_is_a_square_of_its_own_paint_drawn_the_same_every_time_and_differently_by_each_hand() {
+fn a_patch_is_a_small_rectangle_of_its_own_paint_drawn_the_same_every_time_and_differently_by_each_hand() {
     let patch =
         |paint: Paint, wobble: Wobble| String::from_utf8(Asset::Patch(paint, wobble).bytes().into_owned()).unwrap();
     for paint in [Paint::Bucket, Paint::Sky, Paint::Mint, Paint::Pink, Paint::Cloud] {
@@ -81,7 +81,7 @@ fn a_patch_is_a_square_of_its_own_paint_drawn_the_same_every_time_and_differentl
             first.contains(&format!("fill=\"{}\"", paint.colour().rgb())),
             "{paint:?} is painted in its own colour"
         );
-        assert!(first.contains("viewBox=\"0 0 320 320\""), "{paint:?} is the square the stylesheet slices");
+        assert!(first.contains("viewBox=\"0 0 96 64\""), "{paint:?} is the patch the stylesheet slices");
         assert_eq!(first, patch(paint, Wobble::First), "{paint:?} is drawn the same every time");
         assert_ne!(first, patch(paint, Wobble::Second), "{paint:?} has two hands");
         assert_ne!(patch(paint, Wobble::Second), patch(paint, Wobble::Third), "{paint:?} has three hands");
