@@ -21,7 +21,7 @@ use crate::chance::Chance;
 use crate::hand::Hand;
 use crate::path::Paths;
 use crate::point::{Point, Rectangle};
-use crate::{Mark, Tool};
+use crate::{Highlighter, Mark, Tool};
 
 /// A quick straight line from `from` to `to`, overshooting a little: a rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +106,41 @@ impl Mark for Fill {
     fn draw<T: Tool, C: Chance>(&self, hand: &Hand, tool: &T, chance: &mut C) -> Paths {
         let corners = self.behind.jittered(4.0, chance).map(|corner| corner + self.shift);
         tool.ink(&corners.into_iter().collect(), hand, chance).into()
+    }
+}
+
+/// A square of paint to lay as a nine-slice (`border-image` with `fill`): a bucket fill whose
+/// ragged edge runs through the middle of a band `BAND` wide round the square, so the stylesheet
+/// cuts the band off as the slice and the edge lands exactly on the box it is laid on. Its edges
+/// stretch along their own length, so a box of any size has a painted edge of one thickness.
+///
+/// It is the mark of [`Fill`] with no shift (the stylesheet moves the box) drawn by
+/// [`Swatch::marker`], a highlighter whose jitter is high enough to show on an edge that
+/// stretches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Swatch;
+
+impl Swatch {
+    /// The side of the square, in pixels.
+    pub const SIDE: f64 = 320.0;
+
+    /// The side of the square, as a whole number for the file that holds it.
+    pub const PIXELS: u32 = 320;
+
+    /// The width of the band round it, in pixels: the slice of the nine-slice.
+    pub const BAND: f64 = 16.0;
+
+    /// The highlighter that paints it.
+    pub const fn marker() -> Highlighter {
+        Highlighter { spacing: 14.0, jitter: 3.0 }
+    }
+}
+
+impl Mark for Swatch {
+    fn draw<T: Tool, C: Chance>(&self, hand: &Hand, tool: &T, chance: &mut C) -> Paths {
+        let (near, far) = (Self::BAND / 2.0, Self::SIDE - Self::BAND / 2.0);
+        let behind = Rectangle { top_left: Point::new(near, near), bottom_right: Point::new(far, far) };
+        Fill { behind, shift: Point::new(0.0, 0.0) }.draw(hand, tool, chance)
     }
 }
 

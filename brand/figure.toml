@@ -81,6 +81,7 @@ name = "scene"
 folder = "landing"
 size = [580, 500]
 hand = { wobble = 0.6, tremor = 0.5 }
+reveal = { stagger = 65, delay = 250 }
 shift = [5, 4]
 place = { offset = [0, 0], scale = 1 }
 fill = [
@@ -418,8 +419,10 @@ stroke = [
     { line = { points = [[128, 6], [129.3, 9.3], [130.7, 12.7], [132, 16], [135.3, 17.3], [138.7, 18.7], [142, 20], [138.7, 21.3], [135.3, 22.7], [132, 24], [130.7, 27.3], [129.3, 30.7], [128, 34], [126.7, 30.7], [125.3, 27.3], [124, 24], [120.7, 22.7], [117.3, 21.3], [114, 20], [117.3, 18.7], [120.7, 17.3], [124, 16], [125.3, 12.7], [126.7, 9.3], [128, 6]] }, weight = 2.4 },
 ]
 
-# The marks of the reader theme (decision 0180): rules, underlines, a highlight, bullets, a circle
-# for a margin note, a frame of four crossing strokes and a strip of tape. They are drawn once here
+# The marks of the reader theme (decision 0180): rules, underlines, a highlight strip behind a name,
+# bullets, a circle for a margin note, a frame of four crossing strokes and a strip of tape. The
+# patches of paint (`patch-<colour>-<n>`, decision 0290) are drawn by `xtask brand` itself from the
+# pen's swatch and are not listed here. They are drawn once here
 # and shipped as the theme's files; a page carries no script. A mark that is laid along a line or
 # round a box stretches (`stretch`), so the stroke stays one width only where the box is as long as
 # the mark: the frame is cut into nine parts by the stylesheet for that reason.
@@ -452,16 +455,6 @@ hand = { wobble = 0.6, tremor = 0.5 }
 shift = [0, 0]
 place = { offset = [0, 0], scale = 1 }
 stroke = [{ line = { segment = { from = [2, 4], to = [298, 3.5] } }, weight = 2.6, colour = "pen" }]
-
-[[drawing]]
-name = "highlight"
-folder = "crates/runtime/plugin/theme/quiet/assets/marks"
-stretch = true
-size = [300, 40]
-hand = { wobble = 0.6, tremor = 0.5 }
-shift = [0, 0]
-place = { offset = [0, 0], scale = 1 }
-fill = [{ shape = { points = [[11, 8], [296, 4], [294, 34], [8, 36]] }, colour = "bucket" }]
 
 [[drawing]]
 name = "bullet"
@@ -507,11 +500,11 @@ place = { offset = [0, 0], scale = 1 }
 fill = [{ shape = { points = [[4, 4], [97, 2], [98, 27], [3, 28]] }, colour = "pink" }]
 
 [[drawing]]
-name = "mint"
+name = "highlight"
 folder = "crates/runtime/plugin/theme/quiet/assets/marks"
 stretch = true
 size = [300, 40]
 hand = { wobble = 0.6, tremor = 0.5 }
 shift = [0, 0]
 place = { offset = [0, 0], scale = 1 }
-fill = [{ shape = { points = [[11, 8], [296, 4], [294, 34], [8, 36]] }, colour = "mint" }]
+fill = [{ shape = { points = [[11, 8], [296, 4], [294, 34], [8, 36]] }, colour = "bucket" }]

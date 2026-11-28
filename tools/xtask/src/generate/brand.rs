@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path as FilePath, PathBuf};
 
-use freehand::{Centreline, Ellipse, Hand, Highlighter, Mulberry, Path, Pencil, Point, Seed};
+use freehand::mark::Swatch;
+use freehand::{Centreline, Ellipse, Hand, Highlighter, Mark, Mulberry, Path, Pencil, Point, Seed};
 use serde::Deserialize;
 use token::Colour;
 use unspliced::{Render, html};
@@ -47,6 +48,13 @@ impl Generator for Brand {
                 files.put(Self::file(folder, open), sheet.paint(Cut::Open(open))?.to_string())?;
             }
         }
+        folders.insert(Patch::FOLDER);
+        for colour in Patch::COLOURS {
+            for hand in 1..=Patch::HANDS {
+                let patch = Patch { colour, hand };
+                files.put(PathBuf::from(Patch::FOLDER).join(patch.file()), patch.to_string())?;
+            }
+        }
         folders.into_iter().try_for_each(|folder| files.claim(folder, "svg"))
     }
 }
@@ -85,6 +93,8 @@ struct Drawing {
     #[serde(default)]
     stretch: bool,
     hand: Shake,
+    /// How the drawing draws itself in when it is shown, if it does.
+    reveal: Option<Reveal>,
     /// How far every fill misses its lines.
     shift: Xy,
     place: Place,
@@ -92,6 +102,37 @@ struct Drawing {
     fill: Vec<Fill>,
     #[serde(default)]
     stroke: Vec<Stroke>,
+}
+
+/// How a drawing draws itself in: its strokes one after another, then its fills, in steps.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reveal {
+    /// Milliseconds between the start of one stroke and the start of the next.
+    stagger: u32,
+    /// Milliseconds before the first stroke starts.
+    delay: u32,
+}
+
+impl Reveal {
+    /// Milliseconds a stroke takes to draw in.
+    const STROKE: u32 = 300;
+    /// Milliseconds a fill takes to swipe in.
+    const SWIPE: u32 = 320;
+    /// Milliseconds between the last stroke and the first fill.
+    const PAUSE: u32 = 80;
+    /// Milliseconds between one fill and the next.
+    const GAP: u32 = 140;
+
+    /// When stroke `n` starts.
+    const fn stroke(self, n: usize) -> usize {
+        self.delay as usize + n * self.stagger as usize
+    }
+
+    /// When fill `n` starts, after `strokes` strokes.
+    const fn fill(self, strokes: usize, n: usize) -> usize {
+        self.stroke(strokes) + Self::PAUSE as usize + n * Self::GAP as usize
+    }
 }
 
 /// A point of the figure file, `[x, y]`.
@@ -341,6 +382,7 @@ impl Sheet<'_> {
                 fills.push(Painted {
                     d: Highlighter::default().fill(corners.points(), &mut chance),
                     colour: self.colour(&fill.colour)?,
+                    trail: Trail::area(corners.points()),
                 });
             }
         }
@@ -353,10 +395,11 @@ impl Sheet<'_> {
                 strokes.push(Painted {
                     d: Pencil::new(stroke.weight).outline(&traced),
                     colour: self.colour(&stroke.colour)?,
+                    trail: Trail::line(line.points(), stroke.weight),
                 });
             }
         }
-        Ok(Picture { size: drawing.size, stretch: drawing.stretch, fills, strokes })
+        Ok(Picture { size: drawing.size, stretch: drawing.stretch, reveal: drawing.reveal, fills, strokes })
     }
 }
 
@@ -364,6 +407,8 @@ impl Sheet<'_> {
 struct Painted {
     d: Path,
     colour: Colour,
+    /// What a drawing that draws itself in reveals it with.
+    trail: Trail,
 }
 
 impl Painted {
@@ -373,16 +418,125 @@ impl Painted {
     }
 }
 
+/// Where a painted path is drawn in from: along the line a stroke follows, or across the box a fill covers.
+#[derive(Debug, Clone)]
+enum Trail {
+    /// A stroke's centreline as path data, and its weight.
+    Line { centre: String, weight: f64 },
+    /// A fill's bounding box, a little larger than the fill.
+    Area { x: f64, y: f64, width: f64, height: f64 },
+}
+
+impl Trail {
+    /// The centreline as the pen drew it, every third point and the last.
+    fn line(points: &[Point], weight: f64) -> Self {
+        let last = points.len().saturating_sub(1);
+        let centre: String = points
+            .iter()
+            .enumerate()
+            .filter(|(n, _)| n % 3 == 0 || *n == last)
+            .map(|(n, at)| format!("{}{:.1} {:.1}", if n == 0 { 'M' } else { 'L' }, at.x, at.y))
+            .collect::<Vec<String>>()
+            .concat();
+        Self::Line { centre, weight }
+    }
+
+    /// The box round `corners`, 4 px larger on every side.
+    fn area(corners: &[Point]) -> Self {
+        let fold = |(low, high): (f64, f64), at: f64| (low.min(at), high.max(at));
+        let (left, right) = corners.iter().map(|p| p.x).fold((f64::MAX, f64::MIN), fold);
+        let (top, bottom) = corners.iter().map(|p| p.y).fold((f64::MAX, f64::MIN), fold);
+        Self::Area { x: left - 4.0, y: top - 4.0, width: right - left + 8.0, height: bottom - top + 8.0 }
+    }
+}
+
 /// A drawing painted: its fills under its ink. Its `Display` is the SVG file.
 struct Picture {
     size: Size,
     stretch: bool,
+    reveal: Option<Reveal>,
     fills: Vec<Painted>,
     strokes: Vec<Painted>,
 }
 
+impl Picture {
+    /// The style of a drawing that draws itself in: each stroke revealed along its centreline in
+    /// four steps, each fill swiped in from the left in five, in the order of the drawing. All of
+    /// it is inside the rule for `no-preference`, so the masks show the finished drawing to a
+    /// reader who asks for no motion and wherever no style loads. The last step before the end
+    /// already shows everything (a dash longer than the line, a scale past the box), so a
+    /// browser that never delivers the final frame of an image's animation still shows it whole.
+    fn style(&self, reveal: Reveal) -> String {
+        let (stroke, swipe) = (Reveal::STROKE, Reveal::SWIPE);
+        let strokes: String = (0..self.strokes.len())
+            .map(|n| format!(".d{n}{{animation-delay:{}ms}}", reveal.stroke(n)))
+            .collect::<Vec<String>>()
+            .concat();
+        let fills: String = (0..self.fills.len())
+            .map(|n| format!(".e{n}{{animation-delay:{}ms}}", reveal.fill(self.strokes.len(), n)))
+            .collect::<Vec<String>>()
+            .concat();
+        format!(
+            "@media (prefers-reduced-motion:no-preference){{\
+             .reveal{{stroke-dasharray:1.4 1.4;stroke-dashoffset:1.4;animation:reveal {stroke}ms steps(4,end) both}}\
+             .swipe{{transform-box:fill-box;transform-origin:0 50%;animation:swipe {swipe}ms steps(5,end) both}}\
+             @keyframes reveal{{to{{stroke-dashoffset:0}}}}@keyframes swipe{{from{{transform:scaleX(0)}}to{{transform:scaleX(1.25)}}}}\
+             {strokes}{fills}}}"
+        )
+    }
+
+    /// The masks of a drawing that draws itself in, one per stroke and one per fill.
+    fn masks(&self) -> String {
+        let Size([w, h]) = self.size;
+        let region = format!(r#"maskUnits="userSpaceOnUse" x="-20" y="-20" width="{}" height="{}""#, w + 40, h + 40);
+        let strokes = self.strokes.iter().enumerate().filter_map(|(n, stroke)| match &stroke.trail {
+            Trail::Line { centre, weight } => Some(format!(
+                r##"<mask id="r{n}" {region}><path class="reveal d{n}" d="{centre}" pathLength="1" fill="none" stroke="#fff" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round"/></mask>"##,
+                weight * 3.0 + 8.0
+            )),
+            Trail::Area { .. } => None,
+        });
+        let fills = self.fills.iter().enumerate().filter_map(|(n, fill)| match &fill.trail {
+            Trail::Area { x, y, width, height } => Some(format!(
+                r##"<mask id="s{n}" {region}><rect class="swipe e{n}" x="{x:.1}" y="{y:.1}" width="{width:.1}" height="{height:.1}" fill="#fff"/></mask>"##
+            )),
+            Trail::Line { .. } => None,
+        });
+        strokes.chain(fills).collect()
+    }
+
+    /// The SVG of a drawing that draws itself in.
+    fn moving(&self, reveal: Reveal) -> String {
+        let Size([w, h]) = self.size;
+        let fit = if self.stretch { r#" preserveAspectRatio="none""# } else { "" };
+        let fills: String = Painted::shown(&self.fills)
+            .iter()
+            .enumerate()
+            .map(|(n, (d, colour))| format!(r#"<path d="{d}" fill="{colour}" mask="url(#s{n})"/>"#))
+            .collect::<Vec<String>>()
+            .concat();
+        let strokes: String = Painted::shown(&self.strokes)
+            .iter()
+            .enumerate()
+            .map(|(n, (d, colour))| {
+                format!(r#"<path d="{d}" fill="{colour}" shape-rendering="crispEdges" mask="url(#r{n})"/>"#)
+            })
+            .collect::<Vec<String>>()
+            .concat();
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}" width="{w}" height="{h}"{fit}><style>{}</style><defs>{}</defs>{fills}{strokes}</svg>"#,
+            self.size.view(),
+            self.style(reveal),
+            self.masks()
+        )
+    }
+}
+
 impl fmt::Display for Picture {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(reveal) = self.reveal {
+            return writeln!(out, "{}", self.moving(reveal));
+        }
         let Size([w, h]) = self.size;
         let (fills, strokes) = (Painted::shown(&self.fills), Painted::shown(&self.strokes));
         let page = html! {
@@ -399,5 +553,44 @@ impl fmt::Display for Picture {
             }
         };
         writeln!(out, "{}", page.html())
+    }
+}
+
+/// A square of one paint-box colour for the stylesheets to lay as a nine-slice: the ragged patch
+/// a bucket fill leaves, drawn by the pen at build time so a box of any size has a painted edge
+/// and no script draws it. Two hands, so neighbours do not match.
+#[derive(Debug, Clone, Copy)]
+struct Patch {
+    colour: Colour,
+    hand: u8,
+}
+
+impl Patch {
+    /// Where the files are written: the marks of the reader theme.
+    const FOLDER: &'static str = "crates/runtime/plugin/theme/quiet/assets/marks";
+    /// The colours a page fills with.
+    const COLOURS: [Colour; 4] = [Colour::Bucket, Colour::Sky, Colour::Mint, Colour::Pink];
+    /// How many hands draw each colour.
+    const HANDS: u8 = 2;
+
+    /// The file it is written to.
+    fn file(self) -> String {
+        format!("patch-{}-{}.svg", self.colour.name(), self.hand)
+    }
+}
+
+impl fmt::Display for Patch {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut chance = Mulberry::from(Seed::of("patch").and(self.colour.name()).and(self.hand));
+        let paths = Swatch.draw(&Hand::default(), &Swatch::marker(), &mut chance);
+        let side = Swatch::PIXELS;
+        write!(
+            out,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}" width="{side}" height="{side}" preserveAspectRatio="none">"#
+        )?;
+        for path in &paths {
+            write!(out, r#"<path d="{path}" fill="{}"/>"#, self.colour.rgb())?;
+        }
+        writeln!(out, "</svg>")
     }
 }
