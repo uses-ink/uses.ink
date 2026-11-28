@@ -373,3 +373,19 @@ fn stops_when_told_and_says_so() {
     assert!(TcpStream::connect(server.address).is_err(), "nothing listens after a stop");
     let _ = &Store::default();
 }
+
+#[test]
+fn a_sign_in_token_asked_of_a_site_is_in_no_event() {
+    let mut running = Running::site();
+    let token = "0101010101010101010101010101010101010101010101010101010101010101";
+    for target in [format!("/login/{token}"), format!("/login/{token}?next=/"), format!("/v1/approve/{token}")] {
+        running.get(&target, "");
+    }
+    running.stop().unwrap();
+    let events = running.events.0.lock().unwrap();
+    let paths: Vec<&str> =
+        events.iter().filter_map(|e| if let Event::Answered(a) = e { Some(a.path.as_str()) } else { None }).collect();
+    assert_eq!(paths.len(), 3, "{paths:?}");
+    assert!(paths.iter().all(|path| !path.contains(token)), "{paths:?}");
+    assert!(paths.iter().any(|path| path.ends_with("/<redacted>")), "{paths:?}");
+}

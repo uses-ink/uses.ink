@@ -295,7 +295,11 @@ where
         *built.status_mut() = Code(status).into();
         self.observe.say(Event::Answered(Answered {
             method: seen.method.clone(),
-            path: seen.target.split('?').next().unwrap_or_default().chars().take(200).collect(),
+            // a sign-in link's token is in its path, wherever it was asked
+            path: edge_api::Enter::redact(seen.target.split('?').next().unwrap_or_default())
+                .chars()
+                .take(200)
+                .collect(),
             hostname,
             status,
             kind,
