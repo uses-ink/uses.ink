@@ -73,7 +73,7 @@ What a documentation site still lacks, written into the roadmap's M5:
 
 The look of the site is the design pass, not a second tool's: white paper, black pencil, Gaegu for names and
 headings, Literata for the text, the red pen for uses.ink speaking. It has no dark scheme, since the design
-has none. It is looked at in a browser: `cargo xtask shoot site` draws the landing page and the docs in headless
+has none. It is looked at in a browser: `cargo xtask shoot site` (with a `boxes` log of element sizes for the landing) draws the landing page and the docs in headless
 Chromium on a farm host at 1440 and 390 pixels wide (decision 0240, `docs/workflow.md`), and the stylesheet was
 corrected against the mock's own pictures. Since decision 0290 it also takes close pictures of a button, a link and a
 field in hover, press and focus, and the landing at fixed moments of its load (`docs/workflow.md`), because the owner

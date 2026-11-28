@@ -79,8 +79,19 @@ leaves the rest of them as built.
   The patches match that, not a grid.
 - **Every patch of a colour and hand is one drawing**, stretched to the box, so two boxes of one colour in one hand wobble
   alike. Tabs and neighbouring boxes use different hands.
-- **The landing's header has no links** (the mock's has four); that is `nav = []` in `landing/ink.toml` and a
-  choice about the page, not about the look.
+- **The landing's nav is a links-only paragraph** before the first rule, which the panels layout turns into
+  `nav.hand-nav` (`Opening::links`); it lists how it reads, sources and self-host, where the mock also has sign in
+  (no such page) and the footer has roadmap where the mock has status.
+- **The reactive note under the field is its static first state.** The mock changes it with a script; the page's
+  policy allows none.
+- **The reader card's body face is Literata**; the mock's Georgia fell back to a sans.
+- **Copy is the shipped copy** where the mock's claims are not true yet (sources text, `exclude = ["wip/**"]`, three
+  ticks).
+
+The landing was measured against the mock at 1440 and 390 with `shoot`'s `boxes` probe, which logs each element's
+position and size; sections, headings and cards agree to within about 10 px, buttons and the field to 3 px. Captions
+inside the scene and the keep drawing are real text in an embedded subset of Gaegu (`brand/fonts`), since a drawing
+shown as an image cannot reach the page's fonts; a letter outside the subset is a `Problem::Glyph` error.
 
 **Reversal:** if a fill must differ per box, the pen goes to the browser as 0034 describes and draws a patch at the
 box's size, behind these as the fallback. If the patches look too alike, add hands; each is two lines of a list.
