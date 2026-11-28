@@ -13,14 +13,16 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use crate::worker::fault::Fault;
 
 /// The script of the watcher: waits for the end of its input, then asks the group `$1` to stop,
-/// and kills it if it is still there after five seconds.
+/// and kills it if it is still there after five seconds. It runs the `kill` program and not the
+/// shell's own, whose handling of `--` and of a negative process id differs between shells (`dash`
+/// on the CI runners and `bash` on the farm).
 const SCRIPT: &str = r#"cat >/dev/null
-kill -TERM -- "-$1" 2>/dev/null || exit 0
+env kill -TERM -- "-$1" 2>/dev/null || exit 0
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
-  kill -0 -- "-$1" 2>/dev/null || exit 0
+  env kill -0 -- "-$1" 2>/dev/null || exit 0
   sleep 0.2
 done
-kill -KILL -- "-$1" 2>/dev/null"#;
+env kill -KILL -- "-$1" 2>/dev/null"#;
 
 /// A watcher over one process group, alive while this value is.
 #[derive(Debug)]
