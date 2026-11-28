@@ -10,7 +10,10 @@ use control::{Control, Origin};
 use db_d1::D1;
 use edge::{Edge, Limits};
 use edge_api::Limits as Budget;
-use edge_worker::{Calls, Fetched, Hosting, Pass, Platform, Post, Remote, Serve, Sited, Stored, Unready, Vars, Wired};
+use edge_worker::{
+    Calls, Fetched, Hosting, Kind, Pass, Platform, Post, Remote, Seen, Serve, Sited, Stored, Unready, Unserved, Vars,
+    Wired,
+};
 use queue_cf::{Cf, Queues};
 use queue_rows::Local;
 use secret_worker::Worker;
@@ -68,20 +71,30 @@ impl std::error::Error for Unstarted {
 thread_local! {
     /// The product of this isolate, started by its first request.
     static STARTED: RefCell<Option<Rc<Product>>> = const { RefCell::new(None) };
+    /// What this isolate has said of its failures to start.
+    static SEEN: Seen = Seen::default();
 }
 
 impl Unstarted {
-    /// What was wrong with its causes, as the answer of an isolate that could not start.
-    pub(crate) fn respond(&self) -> worker::Result<Response> {
-        let mut said = vec![self.to_string()];
-        let mut next = std::error::Error::source(self);
-        while let Some(cause) = next {
-            said.push(cause.to_string());
-            next = cause.source();
+    /// Which part failed, in the words a caller may read.
+    const fn kind(&self) -> Kind {
+        match self {
+            Self::Variables(_) => Kind::Variables,
+            Self::Binding { .. } => Kind::Binding,
+            Self::Edge(_) => Kind::Limits,
+            Self::Sealing(_) => Kind::Sealing,
         }
-        let text = said.join(": ");
-        console_error!("the product did not start: {text}");
-        Response::error(text, 500)
+    }
+
+    /// The answer of an isolate that could not start (decision 0371): `503` with the typed code,
+    /// its message and a fix, and no name of a binding or a variable. The whole chain of causes
+    /// goes to the Worker's log, once while the failure lasts.
+    pub(crate) fn respond(&self) -> worker::Result<Response> {
+        let unserved = Unserved::new(self.kind(), self);
+        if let Some(line) = SEEN.with(|seen| seen.line(&unserved)) {
+            console_error!("{line}");
+        }
+        Calls::<Answers>::response(&unserved.reply())
     }
 }
 
@@ -127,6 +140,7 @@ impl Product {
             return Ok(held);
         }
         let made = Rc::new(Self::start(env)?);
+        SEEN.with(Seen::clear);
         STARTED.with(|started| *started.borrow_mut() = Some(Rc::clone(&made)));
         Ok(made)
     }
@@ -155,9 +169,14 @@ impl Product {
     }
 
     /// The API's answer to `request`, whatever its path: the builds' routes ask it who may read.
+    /// What the API said of a failure to boot goes to the log after the answer is made.
     pub(crate) async fn call(&self, request: &mut Request) -> worker::Result<Response> {
         if self.on_api(request)? {
-            self.api.respond(request).await
+            let answered = self.api.respond(request).await;
+            for line in self.api.api().lines() {
+                console_error!("{line}");
+            }
+            answered
         } else {
             Ok(self.serve.respond(request).await?.response)
         }
@@ -184,6 +203,9 @@ impl Product {
         if authority == self.host {
             let queues = request.method() == worker::Method::Post && url.path().ends_with("/source");
             let answered = self.api.respond(&mut request).await;
+            for line in self.api.api().lines() {
+                console_error!("{line}");
+            }
             if queues && answered.as_ref().is_ok_and(|reply| reply.status_code() == 201) {
                 let builds = Rc::clone(&self.builds);
                 context.wait_until(async move {

@@ -1,7 +1,7 @@
 //! The API as the Worker runs it: what its variables say, and the one value that answers
 //! requests over the ports a Worker has.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::fmt;
 
@@ -11,10 +11,9 @@ use clock::{Clock, Draw};
 use control::passkeys::Registry;
 use control::{AccountKind, Control, Id, NewAccount, Origin, Ports, Refusal};
 use db::Db;
-use edge_api::view::Problem;
 use edge_api::{
-    Answers, Api, Ceremonies, Door, Enrol, Hooks, Limits, Media, Nonces, Reply, Request, Routed, Signatures, Signing,
-    Status, Webauthn, Window,
+    Answers, Api, Ceremonies, Door, Enrol, Hooks, Limits, Nonces, Reply, Request, Routed, Signatures, Signing,
+    Webauthn, Window,
 };
 use edge_control::Settings as Lookup;
 use jiff::Timestamp;
@@ -24,7 +23,7 @@ use watch::Previews;
 use crate::api::entry::Entering;
 use crate::api::keying::Keying;
 use crate::api::reading::Reading;
-use crate::api::{Gate, Pinned};
+use crate::api::{Gate, Kind, Pinned, Seen, Unserved};
 
 /// Where a Worker's variables are read from.
 pub trait Vars {
@@ -258,6 +257,7 @@ impl Hosting {
             ready: Cell::new(false),
             limits: self.limits,
             api: self.api,
+            said: (Seen::default(), RefCell::new(Vec::new())),
         })
     }
 }
@@ -282,6 +282,8 @@ pub struct Wired<P: Ports, N, K, D, R> {
     ready: Cell<bool>,
     limits: Limits,
     api: String,
+    /// What a failure to boot said, and the lines of the log not written yet.
+    said: (Seen, RefCell<Vec<String>>),
 }
 
 impl<P: Ports, N, K, D, R> fmt::Debug for Wired<P, N, K, D, R> {
@@ -317,21 +319,21 @@ impl<P: Ports + 'static, N, K: Clock, D, R> Wired<P, N, K, D, R> {
         Ok(())
     }
 
-    /// The answer when the control plane could not be made ready.
-    fn unready(error: &control::Error<P>) -> Reply {
-        let mut causes = Vec::new();
-        let mut next = error.source();
-        while let Some(cause) = next {
-            causes.push(cause.to_string());
-            next = cause.source();
+    /// The lines of the Worker's log that failures to boot have made since they were last taken:
+    /// each failure is one line, with its typed code and the whole chain of causes, and the
+    /// answer carries none of it (decision 0371). The Worker's shell writes them.
+    pub fn lines(&self) -> Vec<String> {
+        std::mem::take(&mut *self.said.1.borrow_mut())
+    }
+
+    /// The answer when the control plane could not be made ready: the typed code, its message and
+    /// a fix, with `503`; the causes are kept for [`Wired::lines`].
+    fn unready(&self, error: &control::Error<P>) -> Reply {
+        let unserved = Unserved::new(Kind::Control, error);
+        if let Some(line) = self.said.0.line(&unserved) {
+            self.said.1.borrow_mut().push(line);
         }
-        let problem = Problem {
-            problem: "control",
-            message: "the control plane did not answer".to_owned(),
-            causes,
-            fields: std::collections::BTreeMap::new(),
-        };
-        Reply::new(Status::Internal, Media::Json, serde_json::to_vec(&problem).unwrap_or_default())
+        unserved.reply()
     }
 }
 
@@ -346,8 +348,11 @@ where
 {
     async fn answer(&self, request: &Request) -> Reply {
         match self.boot().await {
-            Ok(()) => self.calls.answer(request).await,
-            Err(error) => Self::unready(&error),
+            Ok(()) => {
+                self.said.0.clear();
+                self.calls.answer(request).await
+            }
+            Err(error) => self.unready(&error),
         }
     }
 }

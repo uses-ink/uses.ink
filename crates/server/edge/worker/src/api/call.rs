@@ -88,7 +88,7 @@ impl<A: Answers> Calls<A> {
 
     /// A reply as a response: never cached, never sniffed, and sandboxed, as the edge's bridge
     /// writes it.
-    fn response(reply: &Reply) -> worker::Result<Response> {
+    pub fn response(reply: &Reply) -> worker::Result<Response> {
         let headers = Headers::new();
         for cookie in reply.cookie.iter().chain(&reply.ceremony) {
             headers.append("set-cookie", &cookie.to_string())?;

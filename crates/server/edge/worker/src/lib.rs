@@ -25,7 +25,8 @@ mod serve;
 mod wasm;
 
 pub use api::{
-    Entering, Exposed, Gate, Hosting, Keying, Mailing, Pending, Pinned, UnknownExpiry, Unready, Vars, Wired,
+    Entering, Exposed, Gate, Hosting, Keying, Kind, Mailing, Pending, Pinned, Seen, UnknownExpiry, Unready, Unserved,
+    Vars, Wired,
 };
 pub use builds::{Begin, Building, Direct, Held, Live, Log, Pass, Settings, Streamed, Taken, Unbuilt, Unset};
 pub use nonce::{Act, Answer, Malformed, Misread, Serving, Told, Wire};

@@ -1,4 +1,5 @@
-//! The build object of the product Worker in workerd (decisions 0280 and 0281): the live log route
+//! The build object of the product Worker in workerd (decisions 0280 and 0281), and a Worker that
+//! cannot start (decision 0371): the live log route
 //! is wired to the API and the object binding, so a build that does not exist answers a typed 404
 //! and an unsigned call is refused as malformed, where a route the Worker lacks answers 501.
 //!
@@ -55,6 +56,11 @@ struct Dev {
 impl Dev {
     /// Starts the Worker with `operators` as the operator's keys, and waits until it listens.
     fn start(told: &Told, operators: &str, log: &Path) -> Self {
+        Self::boot(told, operators, log, None)
+    }
+
+    /// The same, without the variable that starts with `without`: a binding the Worker lacks.
+    fn boot(told: &Told, operators: &str, log: &Path, without: Option<&str>) -> Self {
         let port = told.port;
         let file = std::fs::File::create(log).unwrap();
         let vars = [
@@ -84,7 +90,7 @@ impl Dev {
             .stdout(file.try_clone().unwrap())
             .stderr(file)
             .process_group(0);
-        for var in &vars {
+        for var in vars.iter().filter(|var| !without.is_some_and(|name| var.starts_with(name))) {
             command.arg("--var").arg(var);
         }
         let child = command.spawn().unwrap();
@@ -230,4 +236,36 @@ fn the_live_log_route_reaches_the_api_and_a_build_that_does_not_exist_is_a_typed
     }
     assert_eq!(got.status, 404, "{}\n{}", got.text(), dev.said());
     assert_ne!(got.json()["problem"], "worker.route.pending", "the live log is a route, not a plan");
+}
+
+#[test]
+#[ignore = "needs wrangler and workerd: run it with `cargo xtask worker app`"]
+fn a_worker_that_cannot_start_answers_a_typed_code_and_names_nothing_while_its_log_does() {
+    let told = Told::read();
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-hosted-start");
+    std::fs::remove_dir_all(&root).ok();
+    std::fs::create_dir_all(&root).unwrap();
+    let port = told.port;
+    let audience = format!("api.localhost:{port}");
+    // the sealing key is a binding of the Worker: without it the isolate cannot start
+    let dev = Dev::boot(&told, "", &root.join("worker.log"), Some("SEALING_KEY:"));
+    let wire = Wire { port };
+
+    let got = wire.send(&audience, ("GET", "/v1/sites"), (&[], b""));
+    assert_eq!(got.status, 503, "{}\n{}", got.text(), dev.said());
+    let problem = got.json();
+    assert_eq!(problem["problem"], "worker.sealing.unusable");
+    assert_eq!(problem["fields"]["fix"], "the operator log has the cause");
+    assert_eq!(problem["causes"], serde_json::json!([]));
+    let body = got.text();
+    assert!(!body.contains("SEALING_KEY"), "the answer names the binding: {body}");
+    assert!(!body.to_ascii_lowercase().contains("binding"), "the answer names a binding: {body}");
+
+    let said = dev.said();
+    assert!(said.contains("worker.unserved") && said.contains("SEALING_KEY"), "the log lacks the cause:\n{said}");
+    // the same failure again is answered the same and said no more
+    let before = said.matches("worker.unserved").count();
+    let again = wire.send(&audience, ("GET", "/v1/sites"), (&[], b""));
+    assert_eq!(again.status, 503);
+    assert_eq!(dev.said().matches("worker.unserved").count(), before, "a repeated failure was said again");
 }

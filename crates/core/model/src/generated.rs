@@ -935,6 +935,21 @@ pub enum Problem {
         /// Why, as the part that refused it says.
         reason: String,
     },
+    /// `worker.variables.unusable`: a variable of the Worker is missing or not usable
+    #[serde(rename = "worker.variables.unusable")]
+    WorkerVariablesUnusable,
+    /// `worker.binding.missing`: a binding of the Worker is not declared
+    #[serde(rename = "worker.binding.missing")]
+    WorkerBindingMissing,
+    /// `worker.limits.unusable`: the limits of the Worker are not usable
+    #[serde(rename = "worker.limits.unusable")]
+    WorkerLimitsUnusable,
+    /// `worker.sealing.unusable`: the sealing key of the Worker is not usable
+    #[serde(rename = "worker.sealing.unusable")]
+    WorkerSealingUnusable,
+    /// `worker.control.unready`: the control plane did not answer
+    #[serde(rename = "worker.control.unready")]
+    WorkerControlUnready,
     /// `hook.delivery.replayed`: the webhook delivery {delivery} was seen already
     #[serde(rename = "hook.delivery.replayed")]
     HookDeliveryReplayed {
@@ -1285,6 +1300,11 @@ impl Problem {
         "hook.signature.invalid",
         "worker.route.pending",
         "worker.build.pending",
+        "worker.variables.unusable",
+        "worker.binding.missing",
+        "worker.limits.unusable",
+        "worker.sealing.unusable",
+        "worker.control.unready",
         "hook.delivery.replayed",
         "hook.payload.malformed",
         "forge.call.failed",
@@ -1476,6 +1496,11 @@ impl Problem {
             Self::HookSignatureInvalid => "hook.signature.invalid",
             Self::WorkerRoutePending { .. } => "worker.route.pending",
             Self::WorkerBuildPending { .. } => "worker.build.pending",
+            Self::WorkerVariablesUnusable => "worker.variables.unusable",
+            Self::WorkerBindingMissing => "worker.binding.missing",
+            Self::WorkerLimitsUnusable => "worker.limits.unusable",
+            Self::WorkerSealingUnusable => "worker.sealing.unusable",
+            Self::WorkerControlUnready => "worker.control.unready",
             Self::HookDeliveryReplayed { .. } => "hook.delivery.replayed",
             Self::HookPayloadMalformed { .. } => "hook.payload.malformed",
             Self::ForgeCallFailed => "forge.call.failed",
@@ -1668,6 +1693,11 @@ impl Problem {
             Self::HookSignatureInvalid => Severity::Error,
             Self::WorkerRoutePending { .. } => Severity::Error,
             Self::WorkerBuildPending { .. } => Severity::Error,
+            Self::WorkerVariablesUnusable => Severity::Error,
+            Self::WorkerBindingMissing => Severity::Error,
+            Self::WorkerLimitsUnusable => Severity::Error,
+            Self::WorkerSealingUnusable => Severity::Error,
+            Self::WorkerControlUnready => Severity::Error,
             Self::HookDeliveryReplayed { .. } => Severity::Error,
             Self::HookPayloadMalformed { .. } => Severity::Error,
             Self::ForgeCallFailed => Severity::Error,
@@ -1860,6 +1890,11 @@ impl Problem {
             Self::HookSignatureInvalid => Fault::Source,
             Self::WorkerRoutePending { .. } => Fault::Operator,
             Self::WorkerBuildPending { .. } => Fault::Operator,
+            Self::WorkerVariablesUnusable => Fault::Operator,
+            Self::WorkerBindingMissing => Fault::Operator,
+            Self::WorkerLimitsUnusable => Fault::Operator,
+            Self::WorkerSealingUnusable => Fault::Operator,
+            Self::WorkerControlUnready => Fault::Operator,
             Self::HookDeliveryReplayed { .. } => Fault::Source,
             Self::HookPayloadMalformed { .. } => Fault::Source,
             Self::ForgeCallFailed => Fault::Source,
@@ -2633,6 +2668,11 @@ impl From<&Problem> for Coded {
             Problem::WorkerBuildPending { reason, .. } => {
                 Coded::new("worker.build.pending", vec![Field::from(reason.clone())])
             }
+            Problem::WorkerVariablesUnusable => Coded::new("worker.variables.unusable", vec![]),
+            Problem::WorkerBindingMissing => Coded::new("worker.binding.missing", vec![]),
+            Problem::WorkerLimitsUnusable => Coded::new("worker.limits.unusable", vec![]),
+            Problem::WorkerSealingUnusable => Coded::new("worker.sealing.unusable", vec![]),
+            Problem::WorkerControlUnready => Coded::new("worker.control.unready", vec![]),
             Problem::HookDeliveryReplayed { delivery, .. } => {
                 Coded::new("hook.delivery.replayed", vec![Field::from(delivery.clone())])
             }
@@ -2885,6 +2925,11 @@ impl TryFrom<Coded> for Problem {
             "hook.signature.invalid" => Self::HookSignatureInvalid,
             "worker.route.pending" => Self::WorkerRoutePending { reason: fields.next()? },
             "worker.build.pending" => Self::WorkerBuildPending { reason: fields.next()? },
+            "worker.variables.unusable" => Self::WorkerVariablesUnusable,
+            "worker.binding.missing" => Self::WorkerBindingMissing,
+            "worker.limits.unusable" => Self::WorkerLimitsUnusable,
+            "worker.sealing.unusable" => Self::WorkerSealingUnusable,
+            "worker.control.unready" => Self::WorkerControlUnready,
             "hook.delivery.replayed" => Self::HookDeliveryReplayed { delivery: fields.next()? },
             "hook.payload.malformed" => Self::HookPayloadMalformed { reason: fields.next()? },
             "forge.call.failed" => Self::ForgeCallFailed,

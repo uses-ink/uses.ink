@@ -458,6 +458,21 @@ impl Message<'_> {
             Problem::WorkerBuildPending { reason, .. } => {
                 write!(out, "the hosted Worker does not build this yet: {reason}")
             }
+            Problem::WorkerVariablesUnusable => {
+                write!(out, "a variable of the Worker is missing or not usable")
+            }
+            Problem::WorkerBindingMissing => {
+                write!(out, "a binding of the Worker is not declared")
+            }
+            Problem::WorkerLimitsUnusable => {
+                write!(out, "the limits of the Worker are not usable")
+            }
+            Problem::WorkerSealingUnusable => {
+                write!(out, "the sealing key of the Worker is not usable")
+            }
+            Problem::WorkerControlUnready => {
+                write!(out, "the control plane did not answer")
+            }
             Problem::HookDeliveryReplayed { delivery, .. } => {
                 write!(out, "the webhook delivery {delivery} was seen already")
             }
@@ -899,6 +914,11 @@ impl Fix<'_> {
             Problem::HookSignatureInvalid => true,
             Problem::WorkerRoutePending { .. } => true,
             Problem::WorkerBuildPending { .. } => true,
+            Problem::WorkerVariablesUnusable => true,
+            Problem::WorkerBindingMissing => true,
+            Problem::WorkerLimitsUnusable => true,
+            Problem::WorkerSealingUnusable => true,
+            Problem::WorkerControlUnready => true,
             Problem::HookDeliveryReplayed { .. } => true,
             Problem::HookPayloadMalformed { .. } => true,
             Problem::ForgeCallFailed => true,
@@ -1446,6 +1466,21 @@ impl Fix<'_> {
                     out,
                     "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)"
                 )
+            }
+            Problem::WorkerVariablesUnusable => {
+                write!(out, "the operator log has the cause")
+            }
+            Problem::WorkerBindingMissing => {
+                write!(out, "the operator log has the cause")
+            }
+            Problem::WorkerLimitsUnusable => {
+                write!(out, "the operator log has the cause")
+            }
+            Problem::WorkerSealingUnusable => {
+                write!(out, "the operator log has the cause")
+            }
+            Problem::WorkerControlUnready => {
+                write!(out, "the operator log has the cause")
             }
             Problem::HookDeliveryReplayed { .. } => {
                 write!(

@@ -162,6 +162,10 @@ path = "crates/server/edge/worker/src"
 reason = "one folder per Worker-side concern (`api`, `builds`, `nonce`, `serve`), each beside the files it shares (decisions 0135, 0281)"
 
 [[fanout.waive]]
+path = "crates/server/edge/worker/src/api"
+reason = "the API as a Worker runs it, one concern a file: the door, the keys, the reads, the pending calls, the pinned origin, the hosting and what a Worker that cannot start answers (decisions 0135, 0371)"
+
+[[fanout.waive]]
 path = "crates/server/edge/app/src/builds"
 reason = "the build object and everything it is made of on a Worker, one concern a file: the object, its container, its egress, the log route, the tick, the stack and the failures (decisions 0281 to 0283)"
 

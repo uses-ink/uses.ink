@@ -1072,6 +1072,41 @@ fields = { reason = "text" }
 message = "the hosted Worker does not build this yet: {reason}"
 fix = "push the folder `ink build` wrote, which holds `.ink-manifest.json`, or build on a self-host; builds of source folders on the hosted Worker are planned (decision 0272)"
 
+[diagnostic."worker.variables.unusable"]
+severity = "error"
+fault = "operator"
+fields = {}
+message = "a variable of the Worker is missing or not usable"
+fix = "the operator log has the cause"
+
+[diagnostic."worker.binding.missing"]
+severity = "error"
+fault = "operator"
+fields = {}
+message = "a binding of the Worker is not declared"
+fix = "the operator log has the cause"
+
+[diagnostic."worker.limits.unusable"]
+severity = "error"
+fault = "operator"
+fields = {}
+message = "the limits of the Worker are not usable"
+fix = "the operator log has the cause"
+
+[diagnostic."worker.sealing.unusable"]
+severity = "error"
+fault = "operator"
+fields = {}
+message = "the sealing key of the Worker is not usable"
+fix = "the operator log has the cause"
+
+[diagnostic."worker.control.unready"]
+severity = "error"
+fault = "operator"
+fields = {}
+message = "the control plane did not answer"
+fix = "the operator log has the cause"
+
 [diagnostic."hook.delivery.replayed"]
 severity = "error"
 fault = "source"

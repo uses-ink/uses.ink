@@ -14,7 +14,7 @@ use blob_dir::Directory;
 use clock::{Clock as _, Manual, System};
 use db_sqlite::Sqlite;
 use edge_api::{Answers, Method, Outbox, Payload, Remembered, Reply, Request};
-use edge_worker::{Hosting, Migrations, Unready, Vars, Wired};
+use edge_worker::{Hosting, Kind, Migrations, Seen, Unready, Unserved, Vars, Wired};
 use jiff::Timestamp;
 use queue_rows::Local as Queue;
 use secret_local::Local as Sealer;
@@ -61,9 +61,17 @@ struct Rig {
 
 impl Rig {
     fn new(vars: &Map) -> Self {
+        Self::with(vars, true)
+    }
+
+    /// A rig whose rows have the migrations only when `migrated`: without them the control plane
+    /// cannot make the operator's account, so the API is not ready.
+    fn with(vars: &Map, migrated: bool) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let db: Store = Arc::new(Sqlite::memory().unwrap());
-        pollster::block_on(Migrations::steps().unwrap().apply(&db)).unwrap();
+        if migrated {
+            pollster::block_on(Migrations::steps().unwrap().apply(&db)).unwrap();
+        }
         let ports: Ports = Arc::new((
             db.clone(),
             Directory::open(folder.path().join("blobs")).unwrap(),
@@ -228,4 +236,62 @@ fn the_door_is_set_by_variables_and_a_plain_http_origin_must_be_local() {
     let mut vars = variables();
     vars.0.insert("RATE_ADDRESS", "often".to_owned());
     assert!(matches!(Hosting::read(&vars).unwrap_err(), Unready::Invalid { name: "RATE_ADDRESS", .. }));
+}
+
+#[test]
+fn an_api_that_cannot_boot_answers_a_typed_code_and_the_log_has_the_cause() {
+    let rig = Rig::with(&variables(), false);
+    let target = "/v1/sites";
+    let (reply, problem) = rig.answer(&Rig::request(Method::Get, target, Some(rig.header("GET", target, 1))));
+    assert_eq!(reply.status.code(), 503);
+    assert_eq!(problem["problem"], "worker.control.unready");
+    assert_eq!(problem["causes"], serde_json::json!([]));
+    assert_eq!(problem["fields"]["fix"], "the operator log has the cause");
+    let lines = rig.api.lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let line: Value = serde_json::from_str(&lines[0]).unwrap();
+    assert_eq!(line["code"], "worker.control.unready");
+    let chain = line["chain"].as_array().unwrap();
+    assert!(chain.len() >= 2, "the chain has the causes: {chain:?}");
+    // what the log says of the cause is in no byte of the answer
+    for cause in chain.iter().skip(1) {
+        let text = cause.as_str().unwrap();
+        assert!(!String::from_utf8_lossy(&reply.body).contains(text), "the answer leaked `{text}`");
+    }
+    // the same failure again is answered the same and said once
+    let again = rig.answer(&Rig::request(Method::Get, target, Some(rig.header("GET", target, 2))));
+    assert_eq!(again.0.status.code(), 503);
+    assert_eq!(rig.api.lines(), Vec::<String>::new());
+}
+
+#[derive(Debug)]
+struct Named;
+
+impl std::fmt::Display for Named {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("the binding BUCKET is not declared")
+    }
+}
+
+impl std::error::Error for Named {}
+
+#[test]
+fn a_start_that_fails_tells_no_name_and_says_its_cause_once_until_it_works() {
+    let kinds = [Kind::Variables, Kind::Binding, Kind::Limits, Kind::Sealing, Kind::Control];
+    for kind in kinds {
+        assert!(model::Problem::CODES.contains(&kind.code()), "{} is not in the catalog", kind.code());
+    }
+    let unserved = Unserved::new(Kind::Binding, &Named);
+    let reply = unserved.reply();
+    let body = String::from_utf8(reply.body.clone()).unwrap();
+    assert_eq!(reply.status.code(), 503);
+    assert!(body.contains("worker.binding.missing") && body.contains("the operator log has the cause"), "{body}");
+    assert!(!body.contains("BUCKET"), "{body}");
+    assert!(unserved.line().contains("BUCKET"));
+    let seen = Seen::default();
+    assert!(seen.line(&unserved).is_some());
+    assert!(seen.line(&unserved).is_none());
+    assert!(seen.line(&Unserved::new(Kind::Sealing, &Named)).is_some());
+    seen.clear();
+    assert!(seen.line(&Unserved::new(Kind::Sealing, &Named)).is_some());
 }
