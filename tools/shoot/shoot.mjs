@@ -11,16 +11,10 @@
 // swallowed.
 
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 
-// Firefox is installed beside the pinned playwright with `npx playwright install firefox` into
-// `~/pw-browsers` (docs/workflow.md); a host without it checks Chromium only, and says so.
-if (process.env.PLAYWRIGHT_BROWSERS_PATH === undefined && existsSync(join(homedir(), "pw-browsers"))) {
-  process.env.PLAYWRIGHT_BROWSERS_PATH = join(homedir(), "pw-browsers");
-}
 const require = createRequire(import.meta.url);
 const { chromium, firefox } = require("playwright-core");
 const UPNG = require("upng-js");
@@ -229,6 +223,14 @@ class Page {
     if (box === null) throw new Error(`${state.selector} has no box to ${state.act}`);
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await this.page.mouse.move(0, 0);
+    if (state.name.includes("boil")) {
+      // a boil fetches the other takes the first time a figure is pointed at: point once, let it finish and
+      // leave, so the frames at fixed delays measure the redraw and not the network
+      await this.page.mouse.move(x, y, { steps: 4 });
+      await this.page.waitForTimeout(900);
+      await this.page.mouse.move(0, 0);
+      await this.page.waitForTimeout(200);
+    }
     if (state.act === "hover") await this.page.mouse.move(x, y, { steps: 4 });
     if (state.act === "press") {
       await this.page.mouse.move(x, y, { steps: 4 });

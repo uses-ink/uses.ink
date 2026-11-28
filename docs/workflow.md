@@ -239,7 +239,7 @@ script of your own: the blocks are plain base64 of a PNG.
 The browser is Playwright's `chromium-headless-shell`, downloaded into `~/.cache/uses-ink/browsers/` of the
 host by the packages pinned in `tools/shoot/` and installed with `npm ci` under `target/shoot/node/`. It needs
 no system package and no sudo on the hosts tried; `@sparticuz/chromium` is the fallback when it does not
-start. The mock is not in the repository: copy it into the workspace for the run and pass `--from`. The farm leaves out what git ignores, so the copy goes under a path that is not ignored, and is deleted before the change is committed (fonts over 1 MiB are not snapshotted by jj and are only synced, which is enough).
+start. Firefox is added beside it with `PLAYWRIGHT_BROWSERS_PATH=~/.cache/uses-ink/browsers node target/shoot/node/node_modules/playwright-core/cli.js install firefox` (about 100 MB, once per host): a page that draws itself in is then also checked in Firefox, whose reading of an image's SVG animation differs from Chromium's (decision 0364). A host without it checks Chromium and says so. The mock is not in the repository: copy it into the workspace for the run and pass `--from`. The farm leaves out what git ignores, so the copy goes under a path that is not ignored, and is deleted before the change is committed (fonts over 1 MiB are not snapshotted by jj and are only synced, which is enough).
 
 ## The inner loop
 
