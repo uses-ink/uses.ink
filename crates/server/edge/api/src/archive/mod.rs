@@ -8,12 +8,16 @@
 //! ustar header holds use the GNU long-name entry on both sides.
 
 mod error;
+mod multipart;
 mod read;
 mod write;
+mod zip;
 
 pub use error::Error;
+pub use multipart::{Multipart, MultipartError};
 pub use read::{Limits, Tree};
 pub use write::Writer;
+pub use zip::{Zip, ZipError};
 
 /// The size of a tar block, and of a header.
 pub(crate) const BLOCK: usize = 512;

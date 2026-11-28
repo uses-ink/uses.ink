@@ -104,6 +104,10 @@ pub enum Sourced {
         /// The blob.
         blob: Hash,
     },
+    /// The zip archive a page posted cannot be read.
+    Zip(archive::ZipError),
+    /// The form a page posted is not one file.
+    Form(archive::MultipartError),
 }
 
 impl fmt::Display for Sourced {
@@ -131,6 +135,8 @@ impl fmt::Display for Sourced {
             Self::NotUpload => out.write_str("this site is built from a git repository: it takes no upload"),
             Self::NoSource => out.write_str("no tree has been pushed to this site yet"),
             Self::Absent { blob } => write!(out, "the tree lists {blob}, which is no longer held"),
+            Self::Zip(_) => out.write_str("the zip archive cannot be read"),
+            Self::Form(_) => out.write_str("the form is not one file"),
         }
     }
 }
@@ -139,6 +145,8 @@ impl Error for Sourced {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Tree(source) => Some(source),
+            Self::Zip(source) => Some(source),
+            Self::Form(source) => Some(source),
             _ => None,
         }
     }
@@ -160,17 +168,22 @@ impl Sourced {
             Self::NotUpload => "source.site.not-upload",
             Self::NoSource => "source.tree.none",
             Self::Absent { .. } => "source.blob.absent",
+            Self::Zip(_) => "source.zip.unreadable",
+            Self::Form(_) => "source.form.unreadable",
         }
     }
 
     /// The status it is answered with.
     pub const fn status(&self) -> Status {
         match self {
-            Self::Tree(_) => Status::BadRequest,
             Self::Files { .. } | Self::File { .. } | Self::Part { .. } | Self::Total { .. } | Self::Name { .. } => {
                 Status::TooLarge
             }
             Self::NoSource => Status::NotFound,
+            Self::Zip(
+                archive::ZipError::Files { .. } | archive::ZipError::File { .. } | archive::ZipError::Total { .. },
+            ) => Status::TooLarge,
+            Self::Tree(_) | Self::Zip(_) | Self::Form(_) => Status::BadRequest,
             _ => Status::Unprocessable,
         }
     }
@@ -240,20 +253,40 @@ impl Limits {
     }
 
     /// What one batch of blobs may hold.
-    pub(crate) const fn parts(&self) -> archive::Limits {
+    pub const fn parts(&self) -> archive::Limits {
         archive::Limits { files: self.files, file: self.file, total: self.part, name: self.name }
     }
 }
 
-impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Transport> Api<P, C, K, D, R, T> {
-    /// The site's tenant, when the site takes uploads.
-    async fn uploads(&self, principal: Principal, id: control::Id<SiteKind>) -> Result<(Site, Tenant), Fault<P>> {
-        let site = self.owned(principal, id).await?;
+/// What starts a build of an uploaded tree: the build's id, and when it was asked for.
+#[derive(Clone, Copy, Debug)]
+pub struct Started {
+    /// Sixteen fresh bytes, the build's id.
+    pub id: [u8; 16],
+    /// When it was asked for.
+    pub at: jiff::Timestamp,
+}
+
+/// What a folder sent for a site comes to, whoever sent it: a signed `ink push`, or a person's
+/// session on the dashboard (decision 0330). The caller has decided the site is the sender's.
+#[derive(Debug)]
+pub struct Sources<'a, P: Ports> {
+    control: &'a control::Control<P>,
+    limits: &'a Limits,
+}
+
+impl<'a, P: Ports + 'static> Sources<'a, P> {
+    /// The uploads of `control`, within `limits`.
+    pub const fn new(control: &'a control::Control<P>, limits: &'a Limits) -> Self {
+        Self { control, limits }
+    }
+
+    /// The tenant of `site`, when the site takes uploads.
+    pub fn tenant(site: &Site) -> Result<Tenant, Fault<P>> {
         if site.source != build::Source::Upload {
             return Err(Fault::Source(Sourced::NotUpload));
         }
-        let tenant = Tenant::try_from(site.id).map_err(control::Refusal::Tenant)?;
-        Ok((site, tenant))
+        Ok(Tenant::try_from(site.id).map_err(control::Refusal::Tenant)?)
     }
 
     /// The bytes of a blob of the tenant.
@@ -263,14 +296,9 @@ impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Tran
         read.all().await.map_err(|error| Fault::Control(error.into()))
     }
 
-    /// `POST /v1/sites/{site}/source`: the blobs a tree is missing, or a build of it.
-    pub(crate) async fn probe(
-        &self,
-        principal: Principal,
-        id: control::Id<SiteKind>,
-        body: &[u8],
-    ) -> Result<Reply, Fault<P>> {
-        let (site, tenant) = self.uploads(principal, id).await?;
+    /// The blobs `tree` is missing, or a build of it when none is.
+    pub async fn probe(&self, site: &Site, started: Started, body: &[u8]) -> Result<Probed, Fault<P>> {
+        let tenant = Self::tenant(site)?;
         let tree = Tree::read(body).map_err(|source| Fault::Source(Sourced::Tree(source)))?;
         self.limits.admit(&tree).map_err(Fault::Source)?;
         let blobs = self.control.ports().blob();
@@ -287,36 +315,36 @@ impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Tran
                 }
             }
         }
-        let hash = tree.hash();
-        if !missing.is_empty() {
-            let probed = Probed::Missing { tree: hash, missing: missing.into_iter().collect(), part: self.limits.part };
-            return Self::json(Status::Ok, &probed);
+        if missing.is_empty() {
+            return self.queue(site, &tree, started).await;
         }
+        Ok(Probed::Missing { tree: tree.hash(), missing: missing.into_iter().collect(), part: self.limits.part })
+    }
+
+    /// Stores the tree and queues a build of it: every blob it names is held.
+    async fn queue(&self, site: &Site, tree: &Tree, started: Started) -> Result<Probed, Fault<P>> {
+        let tenant = Self::tenant(site)?;
+        let hash = tree.hash();
+        let blobs = self.control.ports().blob();
         blobs.put(&tenant, hash, [tree.bytes()]).await.map_err(|error| Fault::Control(error.into()))?;
         let new = NewJob {
-            id: BuildId::from_bytes(self.drawn()?),
+            id: BuildId::from_bytes(started.id),
             site: site.id,
             trigger: Trigger::Upload,
             dedupe: None,
-            at: self.clock.now(),
+            at: started.at,
         };
         match self.control.request_upload(new, hash).await? {
             Requested::Queued(build) => {
-                let (files, bytes) = (tree.files().len() as u64, tree.total());
-                Self::json(Status::Created, &Probed::Queued { tree: hash, build, files, bytes })
+                Ok(Probed::Queued { tree: hash, build, files: tree.files().len() as u64, bytes: tree.total() })
             }
-            _ => Self::json(Status::Ok, &Probed::Duplicate),
+            _ => Ok(Probed::Duplicate),
         }
     }
 
-    /// `PUT /v1/sites/{site}/source`: a batch of blobs, each checked against its name.
-    pub(crate) async fn parts(
-        &self,
-        principal: Principal,
-        id: control::Id<SiteKind>,
-        body: &[u8],
-    ) -> Result<Reply, Fault<P>> {
-        let (_, tenant) = self.uploads(principal, id).await?;
+    /// A batch of blobs, each checked against its name and stored.
+    pub async fn parts(&self, site: &Site, body: &[u8]) -> Result<Stored, Fault<P>> {
+        let tenant = Self::tenant(site)?;
         let batch = archive::Tree::read(body, &self.limits.parts()).map_err(Fault::Archive)?;
         let mut named = Vec::new();
         for (path, bytes) in batch.files() {
@@ -338,20 +366,86 @@ impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Tran
             stored.created += u64::from(put.created);
             stored.bytes = Bytes(stored.bytes.count().saturating_add(bytes.len() as u64));
         }
-        Self::json(Status::Ok, &stored)
+        Ok(stored)
     }
 
-    /// `GET /v1/sites/{site}/source`: the files of the latest tree, as a tar archive.
-    pub(crate) async fn bundle(&self, principal: Principal, id: control::Id<SiteKind>) -> Result<Reply, Fault<P>> {
-        let site = self.owned(principal, id).await?;
+    /// A whole folder at once, already read from an archive: its blobs are stored, then a build.
+    pub async fn whole(&self, site: &Site, started: Started, files: &archive::Tree) -> Result<Probed, Fault<P>> {
+        let tenant = Self::tenant(site)?;
+        let leaves = files
+            .files()
+            .map(|(path, bytes)| build::Leaf {
+                path: path.clone(),
+                hash: Hash::of(bytes),
+                size: Bytes(bytes.len() as u64),
+                modified: None,
+            })
+            .collect();
+        let tree = Tree::of(leaves).map_err(|source| Fault::Source(Sourced::Tree(source)))?;
+        self.limits.admit(&tree).map_err(Fault::Source)?;
+        let blobs = self.control.ports().blob();
+        for (_, bytes) in files.files() {
+            blobs.put(&tenant, Hash::of(bytes), [bytes]).await.map_err(|error| Fault::Control(error.into()))?;
+        }
+        self.queue(site, &tree, started).await
+    }
+
+    /// The files of the latest tree of `site`, as a tar archive.
+    pub async fn bundle(&self, site: &Site) -> Result<Vec<u8>, Fault<P>> {
         let tenant = Tenant::try_from(site.id).map_err(control::Refusal::Tenant)?;
-        let hash = self.control.latest_tree(id).await?.ok_or(Fault::Source(Sourced::NoSource))?;
+        let hash = self.control.latest_tree(site.id).await?.ok_or(Fault::Source(Sourced::NoSource))?;
         let tree =
             Tree::read(&self.held(&tenant, hash).await?).map_err(|source| Fault::Source(Sourced::Tree(source)))?;
         let mut writer = Writer::new(self.limits.export);
         for leaf in tree.files() {
             writer.file(leaf.path.as_str(), &self.held(&tenant, leaf.hash).await?).map_err(Fault::Archive)?;
         }
-        Ok(Reply::new(Status::Ok, Media::Tar, writer.finish()))
+        Ok(writer.finish())
+    }
+}
+
+impl<P: Ports + 'static, C: Credentials, K: Clock, D: Draw, R: Resolver, T: Transport> Api<P, C, K, D, R, T> {
+    /// The signed caller's own site, when it takes uploads.
+    async fn uploads(&self, principal: Principal, id: control::Id<SiteKind>) -> Result<Site, Fault<P>> {
+        let site = self.owned(principal, id).await?;
+        Sources::<P>::tenant(&site)?;
+        Ok(site)
+    }
+
+    /// What starts the build of an upload now.
+    fn started(&self) -> Result<Started, Fault<P>> {
+        Ok(Started { id: self.drawn()?, at: self.clock.now() })
+    }
+
+    /// `POST /v1/sites/{site}/source`: the blobs a tree is missing, or a build of it.
+    pub(crate) async fn probe(
+        &self,
+        principal: Principal,
+        id: control::Id<SiteKind>,
+        body: &[u8],
+    ) -> Result<Reply, Fault<P>> {
+        let site = self.uploads(principal, id).await?;
+        let probed = Sources::new(&self.control, &self.limits).probe(&site, self.started()?, body).await?;
+        let status = if matches!(probed, Probed::Queued { .. }) { Status::Created } else { Status::Ok };
+        Self::json(status, &probed)
+    }
+
+    /// `PUT /v1/sites/{site}/source`: a batch of blobs, each checked against its name.
+    pub(crate) async fn parts(
+        &self,
+        principal: Principal,
+        id: control::Id<SiteKind>,
+        body: &[u8],
+    ) -> Result<Reply, Fault<P>> {
+        let site = self.uploads(principal, id).await?;
+        let stored = Sources::new(&self.control, &self.limits).parts(&site, body).await?;
+        Self::json(Status::Ok, &stored)
+    }
+
+    /// `GET /v1/sites/{site}/source`: the files of the latest tree, as a tar archive.
+    pub(crate) async fn bundle(&self, principal: Principal, id: control::Id<SiteKind>) -> Result<Reply, Fault<P>> {
+        let site = self.owned(principal, id).await?;
+        let archive = Sources::new(&self.control, &self.limits).bundle(&site).await?;
+        Ok(Reply::new(Status::Ok, Media::Tar, archive))
     }
 }

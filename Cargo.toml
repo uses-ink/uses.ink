@@ -140,6 +140,8 @@ jiff = { version = "1.0.3", default-features = false, features = ["std", "serde"
 # the self-host mail adapter (decision 0066): SMTP over rustls with the bundled web PKI roots
 lettre = { version = "0.11.24", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 libm = "0.2.16"
+# the zip reader of an upload page (decision 0330): inflate with a limit, no zip crate
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 # git over https (decision 0072): the blocking client gix's transport uses, with rustls and no
 # provider of its own (the provider is ring, chosen in `https`), the bundled web PKI roots lettre uses
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls-no-provider"] }

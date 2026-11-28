@@ -24,6 +24,11 @@ pub struct Limits {
 pub struct Tree(BTreeMap<ContentPath, Vec<u8>>);
 
 impl Tree {
+    /// The tree of `files`, already read and checked by another reader.
+    pub(super) const fn of(files: BTreeMap<ContentPath, Vec<u8>>) -> Self {
+        Self(files)
+    }
+
     /// The bytes of the file at `path`.
     pub fn get(&self, path: &ContentPath) -> Option<&[u8]> {
         self.0.get(path).map(Vec::as_slice)

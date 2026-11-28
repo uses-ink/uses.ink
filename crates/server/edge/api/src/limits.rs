@@ -170,6 +170,9 @@ impl Limits {
         if path.starts_with(crate::HOOKS) {
             return self.hook;
         }
+        if let Some(posted) = crate::Posted::parse(method, path) {
+            return posted.budget(self);
+        }
         match crate::Call::parse(method, path) {
             Ok(crate::Call::Intake(_)) => self.archive,
             Ok(crate::Call::Source(_)) => self.tree,
