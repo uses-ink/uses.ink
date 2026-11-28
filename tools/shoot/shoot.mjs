@@ -30,14 +30,15 @@ const TYPES = {
 class Folder {
   static start({ root, port }) {
     const server = createServer((request, response) => {
-      const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+      let path = "";
       try {
+        path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
         const bytes = readFileSync(join(root, path));
         response.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream" });
         response.end(bytes);
       } catch (error) {
         response.writeHead(404, { "content-type": "text/plain" });
-        response.end(`not found: ${path} (${error.code})`);
+        response.end(`not found: ${path} (${error.code ?? error.name})`);
       }
     });
     return new Promise((done) => server.listen(port, "127.0.0.1", () => done(server)));
@@ -119,6 +120,14 @@ class Page {
     this.name = `${shot.name}-${width}`;
   }
 
+  /**
+   * Keeps what the page said, on one line with no control character: a page's console text is the
+   * page's to write, and a line of it must not pass for a `=====SHOT` marker of the log.
+   */
+  note(text) {
+    this.notes.push(String(text).replace(/[\p{Cc}\u2028\u2029]+/gu, " "));
+  }
+
   /** Loads the page and returns what the browser said about it. */
   async open() {
     const session = this.shot.login ? SESSIONS.get(this.shot.login) : undefined;
@@ -132,12 +141,12 @@ class Page {
     this.page = await this.context.newPage();
     this.notes = [];
     this.page.on("console", (message) => {
-      if (["error", "warning"].includes(message.type())) this.notes.push(`console ${message.type()}: ${message.text()}`);
+      if (["error", "warning"].includes(message.type())) this.note(`console ${message.type()}: ${message.text()}`);
     });
-    this.page.on("pageerror", (error) => this.notes.push(`page error: ${error.message}`));
-    this.page.on("requestfailed", (request) => this.notes.push(`request failed: ${request.url()} ${request.failure()?.errorText}`));
+    this.page.on("pageerror", (error) => this.note(`page error: ${error.message}`));
+    this.page.on("requestfailed", (request) => this.note(`request failed: ${request.url()} ${request.failure()?.errorText}`));
     this.page.on("response", (response) => {
-      if (response.status() >= 400) this.notes.push(`status ${response.status()}: ${response.url()}`);
+      if (response.status() >= 400) this.note(`status ${response.status()}: ${response.url()}`);
     });
     const response = await this.page.goto(this.shot.url, { waitUntil: "load" });
     const wanted = this.shot.status ?? 200;

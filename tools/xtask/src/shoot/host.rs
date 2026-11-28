@@ -115,7 +115,8 @@ impl Host {
         Self::write(&target.join("package.json"), &manifest)?;
         Self::write(&target.join("package-lock.json"), &lock)?;
         let mut command = self.command("npm", &target);
-        command.arg("ci");
+        // a package of the lockfile may not run a script of its own on the host
+        command.args(["ci", "--ignore-scripts"]);
         Self::run(command)?;
         Self::write(&stamp, &wanted)
     }
