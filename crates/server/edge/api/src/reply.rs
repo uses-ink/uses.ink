@@ -145,6 +145,8 @@ pub enum Status {
     Accepted,
     /// `303`: the change was made; the `Location` header names the page to read next.
     SeeOther,
+    /// `304`: the copy the caller holds is the current one; there is no body.
+    NotModified,
     /// `400`: the request is malformed.
     BadRequest,
     /// `401`: no valid credential.
@@ -181,6 +183,7 @@ impl Status {
             Self::Created => 201,
             Self::Accepted => 202,
             Self::SeeOther => 303,
+            Self::NotModified => 304,
             Self::BadRequest => 400,
             Self::Unauthorized => 401,
             Self::Forbidden => 403,

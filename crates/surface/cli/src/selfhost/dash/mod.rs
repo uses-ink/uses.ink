@@ -12,6 +12,7 @@
 mod browser;
 mod replay;
 mod said;
+mod tag;
 
 use std::cell::RefCell;
 
@@ -23,6 +24,7 @@ use web::{Body, Cause, Dashboard, Failure, Form, Frame};
 
 use crate::selfhost::dash::browser::{Browser, Idle};
 use crate::selfhost::dash::said::{Elsewhere, Said};
+use crate::selfhost::dash::tag::Tag;
 use crate::selfhost::product::Ports;
 
 /// What the pages need beyond the API: the control plane, which origins may post, and the limits
@@ -111,6 +113,9 @@ impl<A: Answers> Hosted<A> {
         // a face or a stroke is the same for everyone: no session is asked for and no cookie rides with it
         let asset = request.path.strip_prefix('/').and_then(web::Asset::named).filter(|_| method == web::Method::Get);
         if let Some(asset) = asset {
+            if Tag::of(asset).held_by(request) {
+                return Tag::of(asset).unchanged();
+            }
             let reply = web::Reply::<Idle> { status: web::Status::Ok, location: None, body: Body::Asset(asset) };
             return Self::convert(reply, None).await;
         }
@@ -133,11 +138,11 @@ impl<A: Answers> Hosted<A> {
         Self::convert(reply, dashboard.0.cookie.take()).await
     }
 
-    /// A face, the mark or a stroke as the API sends it: kept a day, since it never changes while
-    /// the process runs.
+    /// A face, the mark or a stroke as the API sends it: kept, and asked after each time with its
+    /// tag (decision 0251), so a new `ink` is never shown old faces for a day.
     fn served(asset: web::Asset, headers: &mut Vec<Header>) -> (Media, Vec<u8>) {
         headers.retain(|header| header.name != "cache-control");
-        headers.push(Header { name: "cache-control", value: "public, max-age=86400".to_owned() });
+        headers.extend(Tag::of(asset).headers());
         let media = match asset.medium() {
             web::Medium::Font => Media::Font,
             web::Medium::Style => Media::Css,

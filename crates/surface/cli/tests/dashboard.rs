@@ -219,8 +219,16 @@ fn a_face_or_a_stroke_is_served_to_anyone_cached_and_with_no_cookie() {
         let got = browser.send(("GET", path), "");
         assert_eq!(got.status(), "200", "{path}: {}", got.text);
         assert_eq!(got.header("content-type"), Some(kind), "{path}");
-        assert_eq!(got.header("cache-control"), Some("public, max-age=86400"), "{path}");
+        assert_eq!(got.header("cache-control"), Some("public, no-cache"), "{path}: kept, and asked after");
         assert_eq!(got.header("set-cookie"), None, "{path}: a public file sets no cookie");
+        // the tag answers the question: the copy held is the current one, and nothing is sent again
+        let tag = got.header("etag").unwrap_or_else(|| panic!("{path} has a tag: {}", got.text)).to_owned();
+        let same = server.http(("GET", path), &[("If-None-Match", &tag)], "");
+        assert_eq!(same.status(), "304", "{path}: {}", same.text);
+        assert_eq!(same.body(), "", "{path}");
+        assert_eq!(same.header("etag"), Some(tag.as_str()), "{path}");
+        let other = server.http(("GET", path), &[("If-None-Match", "\"stale\"")], "");
+        assert_eq!(other.status(), "200", "{path}: a tag that is not the current one gets the file");
     }
     let page = browser.send(("GET", "/signin"), "");
     let csp = page.header("content-security-policy").unwrap();

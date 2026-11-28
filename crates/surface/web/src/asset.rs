@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::fmt;
+use std::sync::OnceLock;
 
 use freehand::mark::{Drawn, Frame as Edges, Line};
 use freehand::{Centreline, Ellipse, Hand, Mark, Mulberry, Paths, Pencil, Point, Rectangle, Seed};
@@ -134,7 +135,8 @@ impl Asset {
         }
     }
 
-    /// Its bytes: a face or the mark as committed, a stroke as drawn now.
+    /// Its bytes: a face or the mark as committed, a stroke as drawn the first time it is asked for
+    /// and kept, since the drawing is the same every time.
     pub fn bytes(self) -> Cow<'static, [u8]> {
         match self {
             Self::Tokens => Cow::Borrowed(include_bytes!("../../../core/token/token.css")),
@@ -142,11 +144,35 @@ impl Asset {
             Self::Bold => Cow::Borrowed(include_bytes!("../assets/gaegu-bold.woff2")),
             Self::Mono => Cow::Borrowed(include_bytes!("../assets/monaspace-radon.woff2")),
             Self::Mark => Cow::Borrowed(include_bytes!("../../../../brand/mark.svg")),
-            Self::Outline(wobble) => Cow::Owned(Sketch::outline(wobble).to_string().into_bytes()),
-            Self::Small => Cow::Owned(Sketch::small().to_string().into_bytes()),
-            Self::Rule => Cow::Owned(Sketch::rule().to_string().into_bytes()),
-            Self::Underline => Cow::Owned(Sketch::underline().to_string().into_bytes()),
-            Self::Face => Cow::Owned(Sketch::face().to_string().into_bytes()),
+            Self::Outline(wobble) => {
+                static DRAWN: [OnceLock<Vec<u8>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+                Self::kept(DRAWN.get(usize::from(wobble.number().saturating_sub(1))), || Sketch::outline(wobble))
+            }
+            Self::Small => {
+                static DRAWN: OnceLock<Vec<u8>> = OnceLock::new();
+                Self::kept(Some(&DRAWN), Sketch::small)
+            }
+            Self::Rule => {
+                static DRAWN: OnceLock<Vec<u8>> = OnceLock::new();
+                Self::kept(Some(&DRAWN), Sketch::rule)
+            }
+            Self::Underline => {
+                static DRAWN: OnceLock<Vec<u8>> = OnceLock::new();
+                Self::kept(Some(&DRAWN), Sketch::underline)
+            }
+            Self::Face => {
+                static DRAWN: OnceLock<Vec<u8>> = OnceLock::new();
+                Self::kept(Some(&DRAWN), Sketch::face)
+            }
+        }
+    }
+
+    /// The drawing kept in `cell`, drawn by `draw` the first time. A `None` cell is a hand that has
+    /// no cell (a wobble past the last), which draws every time.
+    fn kept(cell: Option<&'static OnceLock<Vec<u8>>>, draw: impl FnOnce() -> Sketch) -> Cow<'static, [u8]> {
+        match cell {
+            Some(cell) => Cow::Borrowed(cell.get_or_init(|| draw().to_string().into_bytes()).as_slice()),
+            None => Cow::Owned(draw().to_string().into_bytes()),
         }
     }
 }
