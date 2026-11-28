@@ -133,14 +133,27 @@ impl Server {
         Self::boot(name, extra, false)
     }
 
+    /// A free port is asked of the system and given back before the server binds it, so another
+    /// process (a parallel test, a service of the host) may take it in between: the start is
+    /// tried again on another port, and a port taken five times is the failure.
     fn boot(name: &str, extra: &[&str], explicit: bool) -> Self {
+        for _ in 0..5 {
+            let server = Self::bound(name, extra, explicit);
+            if server.spawn() {
+                return server;
+            }
+        }
+        panic!("five ports in a row were taken between being chosen and being bound");
+    }
+
+    fn bound(name: &str, extra: &[&str], explicit: bool) -> Self {
         let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-rig-{name}"));
         std::fs::remove_dir_all(&root).ok();
         let data = root.join("data");
         std::fs::create_dir_all(root.join("served")).unwrap();
         std::fs::write(root.join("served/index.html"), "served").unwrap();
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let server = Self {
+        Self {
             child: std::sync::Mutex::new(None),
             root: root.clone(),
             data,
@@ -150,13 +163,12 @@ impl Server {
             log: root.join("serve.log"),
             extra: extra.iter().map(|flag| (*flag).to_owned()).collect(),
             explicit,
-        };
-        server.spawn();
-        server
+        }
     }
 
-    /// Starts the process on the same data folder, port and log, and waits until it is serving.
-    fn spawn(&self) {
+    /// Starts the process on the same data folder, port and log, and waits until it is serving;
+    /// false when another process holds the port.
+    fn spawn(&self) -> bool {
         let sink = std::fs::OpenOptions::new().create(true).append(true).open(&self.log).unwrap();
         let before = self.said().len();
         let child = Command::new(env!("CARGO_BIN_EXE_ink"))
@@ -183,6 +195,10 @@ impl Server {
         *self.child.lock().unwrap() = Some(child);
         let started = Instant::now();
         while !self.said()[before..].contains("ctrl-c to stop") {
+            if self.said()[before..].contains("Address already in use") {
+                self.stop();
+                return false;
+            }
             assert!(started.elapsed() < Self::PATIENCE, "the server did not start: {}", self.said());
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -191,6 +207,7 @@ impl Server {
             assert!(started.elapsed() < Self::PATIENCE, "nothing accepted on port {}: {}", self.port, self.said());
             std::thread::sleep(Duration::from_millis(20));
         }
+        true
     }
 
     /// Everything the server has printed, over all its runs.
@@ -209,7 +226,7 @@ impl Server {
     /// Stops and starts it again on the same data folder.
     pub fn restart(&self) {
         self.stop();
-        self.spawn();
+        assert!(self.spawn(), "port {} was taken while the server was stopped: {}", self.port, self.said());
     }
 
     /// Every sign-in link the server has printed, first to last: the first-run link, then mail.
