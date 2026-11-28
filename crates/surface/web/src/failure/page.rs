@@ -41,6 +41,8 @@ pub enum Code {
     AuthRefused,
     /// `site.source.upload`.
     SourceUpload,
+    /// `site.upload.refused`.
+    UploadRefused,
     /// `domain.lookup.failed`.
     LookupFailed,
     /// `repo.forge.failed`.
@@ -68,6 +70,7 @@ impl Code {
             Self::RenderFailed => "page.render.failed",
             Self::AuthRefused => "auth.request.refused",
             Self::SourceUpload => "site.source.upload",
+            Self::UploadRefused => "site.upload.refused",
             Self::LookupFailed => "domain.lookup.failed",
             Self::ForgeFailed => "repo.forge.failed",
             Self::ReplayUnserved => "page.replay.unserved",
@@ -100,6 +103,7 @@ impl Failure {
             Self::Render { .. } => Code::RenderFailed,
             Self::Auth { .. } => Code::AuthRefused,
             Self::Upload { .. } => Code::SourceUpload,
+            Self::Sent { .. } => Code::UploadRefused,
             Self::Lookup { .. } => Code::LookupFailed,
             Self::Forge { .. } => Code::ForgeFailed,
             Self::NoReplay => Code::ReplayUnserved,
@@ -110,7 +114,7 @@ impl Failure {
     pub const fn status(&self) -> Status {
         match self {
             Self::Unrouted { .. } | Self::NoSite { .. } | Self::NoBuild { .. } | Self::NoReplay => Status::NotFound,
-            Self::Auth { status, .. } => *status,
+            Self::Auth { status, .. } | Self::Sent { status, .. } => *status,
             Self::Method { .. } => Status::MethodNotAllowed,
             Self::SignedOut => Status::Unauthorized,
             Self::Foreign { .. } => Status::Forbidden,
@@ -153,6 +157,7 @@ impl fmt::Display for Fix<'_> {
             Failure::Auth { status: Status::NotFound, .. } => out.write_str("the link was used, has ended or never was: ask for a new one on the sign-in page"),
             Failure::Auth { .. } => out.write_str("check what you typed and try again; if it repeats, give the operator this code and the cause below"),
             Failure::Upload { .. } => out.write_str("change the folder and run `ink push` again"),
+            Failure::Sent { .. } => out.write_str("send a smaller zip, or send the folder from a terminal with `ink push`, which sends it in parts; the cause below names the limit"),
             Failure::Lookup { .. } => out.write_str("check that the server can reach a nameserver, then ask for the proof again; the cause is below"),
             Failure::Forge { .. } => out.write_str("commit the challenge shown under Repository to the file it names, wait for the forge to carry it, then check again; the cause is below"),
             Failure::NoReplay => out.write_str("run `ink explain` in the site's folder, which holds the source this page would replay"),

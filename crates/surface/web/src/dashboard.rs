@@ -15,7 +15,7 @@ use crate::shell::{Document, Frame, View};
 use crate::stream::{Follow, Streamed};
 use crate::view::{
     Account, Build, Deploys, Entering, Failed, Limits, Live, Pending, Sent, Settings, Settled, SignIn, Site, Stored,
-    Understood, Why,
+    Understood, Upload, Why,
 };
 use crate::{Failure, Request, Status};
 
@@ -78,6 +78,9 @@ pub trait Screens {
 
     /// The Settings screen.
     fn settings(&self, who: Id<AccountKind>, handle: &Handle) -> impl Future<Output = Result<Settings, Failure>>;
+
+    /// The page that sends a folder from the browser (decision 0330).
+    fn upload(&self, who: Id<AccountKind>, handle: &Handle) -> impl Future<Output = Result<Upload, Failure>>;
 
     /// The request for a key that `code` names, for the person to approve or deny.
     fn pending(&self, who: Id<AccountKind>, code: &UserCode) -> impl Future<Output = Result<Pending, Failure>>;
@@ -266,6 +269,9 @@ impl<S: Screens> Dashboard<S> {
             Route::Script => {
                 return Ok(Reply { status: Status::Ok, location: None, body: Body::Script(Self::SCRIPT) });
             }
+            Route::Module(module) => {
+                return Ok(Reply { status: Status::Ok, location: None, body: Body::Script(module.text()) });
+            }
             Route::Asset(asset) => return Ok(Reply { status: Status::Ok, location: None, body: Body::Asset(*asset) }),
             _ => {}
         }
@@ -277,6 +283,7 @@ impl<S: Screens> Dashboard<S> {
             Route::Why(handle, asked) => Reply::page(Status::Ok, &screens.why(who, handle, asked).await?),
             Route::Deploys(handle) => Reply::page(Status::Ok, &screens.deploys(who, handle).await?),
             Route::Settings(handle) => Reply::page(Status::Ok, &screens.settings(who, handle).await?),
+            Route::Upload(handle) => Reply::page(Status::Ok, &screens.upload(who, handle).await?),
             Route::Account => Reply::page(Status::Ok, &screens.account(who).await?),
             Route::Approve(code) => Reply::page(Status::Ok, &screens.pending(who, code).await?),
             Route::Decide(code, verdict) => Reply::page(Status::Ok, &screens.decide(who, code, verdict).await?),
@@ -288,6 +295,7 @@ impl<S: Screens> Dashboard<S> {
             | Route::SignIn
             | Route::Limits
             | Route::Script
+            | Route::Module(_)
             | Route::Asset(_)
             | Route::Sent
             | Route::Link(_)

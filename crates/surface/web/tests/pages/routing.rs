@@ -5,7 +5,7 @@ use super::structure::Structure;
 use build::{BuildId, Event};
 use control::{AccountKind, Handle, Id};
 use uses_ink_web::view::{
-    Account, Decided, Deploys, Live, Pending, Reach, Serving, Settings, Settled, Site, Understood, Why,
+    Account, Budget, Decided, Deploys, Live, Pending, Reach, Serving, Settings, Settled, Site, Understood, Upload, Why,
 };
 use uses_ink_web::{
     Acted, Action, Asked, Body, Dashboard, Download, Failure, Follow, Form, Logged, Method, Only, Reply, Request,
@@ -71,6 +71,11 @@ impl Screens for Fake {
         _: &str,
     ) -> impl Future<Output = Result<(), Failure>> {
         std::future::ready(Ok(()))
+    }
+
+    fn upload(&self, _: Id<AccountKind>, handle: &Handle) -> impl Future<Output = Result<Upload, Failure>> {
+        let budget = Budget { files: 10, file: 100, archive: 1000, part: 500 };
+        std::future::ready(Ok(Upload::new(handle.clone(), true, budget)))
     }
 
     fn end_session(

@@ -191,6 +191,16 @@ pub enum Failure {
         /// The site's handle.
         handle: Handle,
     },
+    /// A folder sent from the upload page was refused, with the code and cause the upload routes
+    /// gave.
+    Sent {
+        /// The status the refusal was answered with.
+        status: crate::Status,
+        /// Its stable code, such as `source.files.over`.
+        problem: String,
+        /// What it said, and why.
+        source: Cause,
+    },
     /// The DNS lookup of a proof record got no answer.
     Lookup {
         /// The name being proved.
@@ -283,6 +293,7 @@ impl fmt::Display for Failure {
             Self::Upload { handle } => {
                 write!(out, "{handle} is built from an upload, so there is nothing to read again")
             }
+            Self::Sent { problem, .. } => write!(out, "the folder was not taken: {problem}"),
             Self::Lookup { name, .. } => write!(out, "the proof record of {name} could not be looked up"),
             Self::Forge { problem, .. } => write!(out, "the repository could not be proved ({problem})"),
             Self::NoReplay => out.write_str("this server cannot replay a decision"),
@@ -299,6 +310,7 @@ impl Error for Failure {
             Self::Store { source, .. }
             | Self::Render { source }
             | Self::Auth { source, .. }
+            | Self::Sent { source, .. }
             | Self::Forge { source, .. }
             | Self::Lookup { source, .. } => Some(source),
             _ => None,

@@ -48,6 +48,26 @@ impl Screen {
     }
 }
 
+/// A script of the upload page, which the dashboard serves as static text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Module {
+    /// `/upload.js`: reads the folder and sends it.
+    Upload,
+    /// `/blake3.js`: the hash a tree names its files by.
+    Hash,
+}
+
+impl Module {
+    /// The script as static text.
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Upload => include_str!("upload.js"),
+            Self::Hash => include_str!("blake3.js"),
+        }
+    }
+}
+
 /// How much of the decisions the "What we understood" screen lists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -98,8 +118,12 @@ pub enum Route {
     Enter(Token, Option<String>),
     /// A form posted to `/logout`: end the session the request holds.
     SignOut,
-    /// `/passkey.js`: the dashboard's one script, static text.
+    /// `/passkey.js`: the passkey script, static text.
     Script,
+    /// `/upload.js` or `/blake3.js`: a module of the upload page, static text.
+    Module(Module),
+    /// `/<handle>/upload`: the page that sends a folder from the browser.
+    Upload(Handle),
     /// `/<file>`: a face, the mark or a stroke the pages borrow.
     Asset(Asset),
     /// `/<handle>/export`: the site as a download.
@@ -192,6 +216,9 @@ impl Route {
 
             (Some("limits"), None, None) => get(Self::Limits),
             (Some("passkey.js"), None, None) => get(Self::Script),
+            (Some("upload.js"), None, None) => get(Self::Module(Module::Upload)),
+            (Some("blake3.js"), None, None) => get(Self::Module(Module::Hash)),
+            (Some(handle), Some("upload"), None) => get(Self::Upload(Segment(handle).handle()?)),
             (None, ..) => get(Self::Home),
             (Some(handle), None, None) => get(Self::Site(Segment(handle).handle()?)),
             (Some(handle), Some("understood"), None) => {
@@ -220,6 +247,7 @@ impl Route {
             | Self::SignIn
             | Self::Limits
             | Self::Script
+            | Self::Module(_)
             | Self::Asset(_)
             | Self::EndSession(_)
             | Self::NameSession(..)
@@ -237,6 +265,7 @@ impl Route {
             | Self::Build(handle, _)
             | Self::Settings(handle)
             | Self::Export(handle)
+            | Self::Upload(handle)
             | Self::Act(handle, _) => Some(handle),
         }
     }
@@ -244,7 +273,7 @@ impl Route {
     /// The screen this address belongs to, when it is one.
     pub const fn screen(&self) -> Option<Screen> {
         match self {
-            Self::Site(_) => Some(Screen::Site),
+            Self::Site(_) | Self::Upload(_) => Some(Screen::Site),
             Self::Understood(..) | Self::Why(..) => Some(Screen::Understood),
             Self::Deploys(_) | Self::Build(..) => Some(Screen::Deploys),
             Self::Settings(_) => Some(Screen::Settings),
@@ -255,6 +284,7 @@ impl Route {
             | Self::SignIn
             | Self::Limits
             | Self::Script
+            | Self::Module(_)
             | Self::Asset(_)
             | Self::Home
             | Self::Ask(_)
@@ -331,6 +361,12 @@ impl Path {
     /// The path a form posts `action` to.
     pub fn act(handle: &Handle, action: &'static str) -> Self {
         Self(format!("/{handle}/{action}"))
+    }
+
+    /// The path of the page that sends a folder, or of one of its routes (`tree`, `blobs`, or `""`
+    /// for the zip form).
+    pub fn upload(handle: &Handle, route: &str) -> Self {
+        if route.is_empty() { Self(format!("/{handle}/upload")) } else { Self(format!("/{handle}/upload/{route}")) }
     }
 
     /// The path of the site's export.

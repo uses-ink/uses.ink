@@ -101,6 +101,7 @@ impl Site {
     /// The paused banner, the running note and the button that builds now.
     fn notices(&self, out: &mut dyn Sink) -> Result<(), Halt> {
         let (build, resume) = (Path::act(&self.handle, "build"), Path::act(&self.handle, "resume"));
+        let upload = Path::upload(&self.handle, "");
         html! {
             @if matches!(self.serving, Serving::Paused(_)) {
                 div.look::BANNER role="status" {
@@ -117,6 +118,7 @@ impl Site {
                 p { button.look::MAIN type=(ButtonType::Submit) { "Build now" } }
                 p.look::HINT { "Reads the source again and publishes if anything changed. Nothing is written to your source." }
             } })
+            p.look::HINT { a href=(&upload) { "Send a folder or a zip" } " from this browser, if the site takes uploads." }
         }
         .render(out)
     }
