@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 the source
 ├─ version  git commit 0fd9e90b5a44e8475a7bf2b7aec0ce877cf9fcd6

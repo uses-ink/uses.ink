@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stderr
      Checked  2 pages, 30 decisions: no errors, no warnings

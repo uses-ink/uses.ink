@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # decisions
 {"code":"site.root","subject":"site","value":"top","evidence":{"default":{"reason":"nothing-matched"}}}

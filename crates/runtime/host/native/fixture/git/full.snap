@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 version GitCommit(Oid("b471fab60edf4f78f5c52a75a995b7ee22394f85"))
 has [Snapshot, History]

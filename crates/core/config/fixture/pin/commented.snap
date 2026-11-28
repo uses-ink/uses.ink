@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/pin/commented.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/pin/commented.toml
 ---
 # my site
 theme = { use = "ink:theme-quiet" }

@@ -1,6 +1,6 @@
 ---
-source: fixture/src/lib.rs
-input_file: config/fixture/parse/image-shape.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/image-shape.toml
 ---
 image jpeg-quality 16 at 78..82 `0x10`
 error config.value.invalid: ConfigValueInvalid { key: "image.widths", expected: "a whole number of pixels from 1 to 65535" } at 23..29 `"wide"`

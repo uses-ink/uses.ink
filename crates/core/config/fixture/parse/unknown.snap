@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/parse/unknown.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/unknown.toml
 ---
 pin site.home on the site: Home(Some(ContentPath("README.md"))) at 38..56 `home = "README.md"`
 pin page.title on x.md: Title("kept") at 154..168 `title = "kept"`

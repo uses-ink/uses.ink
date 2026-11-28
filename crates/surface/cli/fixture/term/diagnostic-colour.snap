@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 \e[1m\e[31merror[link.target.ambiguous]\e[0m\e[1m: `[[Note]]` could be any of a/Note.md and b/Note.md\e[0m
  \e[34m--> \e[0musage.md:1:1

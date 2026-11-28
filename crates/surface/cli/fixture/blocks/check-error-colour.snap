@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stderr
 \e[1m\e[31merror[link.target.ambiguous]\e[0m: \e[1m`\e[0m\e[1m\e[36mNote\e[0m\e[1m`\e[0m\e[1m could be any of one/Note.md and two/Note.md\e[0m

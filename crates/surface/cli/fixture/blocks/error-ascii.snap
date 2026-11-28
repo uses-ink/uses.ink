@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stderr
 error[explain.path.unknown]: nosuch.md is not a file of the folder

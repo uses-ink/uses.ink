@@ -1,5 +1,5 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/parse/empty.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/empty.toml
 ---
 

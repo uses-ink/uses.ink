@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 \e[1mpublished (2 of 4)\e[0m
   \e[32m●\e[0m  notes/trip.md          \e[2mpublish: true in the frontmatter, line 2\e[0m

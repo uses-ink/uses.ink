@@ -1,6 +1,6 @@
 ---
-source: fixture/src/lib.rs
-input_file: plugin/format/markdown/fixture/frontmatter-null.md
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/runtime/plugin/format/markdown/fixture/frontmatter-null.md
 ---
 {
   "document": {

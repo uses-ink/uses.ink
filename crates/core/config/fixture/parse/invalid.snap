@@ -1,5 +1,6 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/invalid.toml
 ---
 theme default
 error config.value.invalid: ConfigValueInvalid { key: "include", expected: "an array of glob patterns (`*`, `?`, `**`)" } at 10..20 `"notes/**"`

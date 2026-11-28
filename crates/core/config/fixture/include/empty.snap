@@ -1,6 +1,6 @@
 ---
-source: fixture/src/lib.rs
-input_file: config/fixture/include/empty.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/include/empty.toml
 ---
 Add: Added, listed now: true
 include = ["notes/**"]

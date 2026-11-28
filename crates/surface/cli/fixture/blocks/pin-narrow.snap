@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stdout
    Would pin  page.title of usage.md; ink.toml is unchanged

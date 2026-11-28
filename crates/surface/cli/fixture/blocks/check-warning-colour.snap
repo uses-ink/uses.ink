@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stderr
 \e[1m\e[33mwarning[frontmatter.syntax.invalid]\e[0m\e[1m: the frontmatter does not parse, so the page is built without it: unclosed bracket '[' at line 2, column 8\e[0m

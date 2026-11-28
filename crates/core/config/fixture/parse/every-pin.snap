@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/parse/every-pin.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/every-pin.toml
 ---
 pin site.root on the site: Root(Top) at 191..200 `root = ""`
 pin site.layout on the site: Layout(Blog) at 201..216 `layout = "blog"`

@@ -1,6 +1,6 @@
 ---
-source: fixture/src/lib.rs
-input_file: config/fixture/include/present.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/include/present.toml
 ---
 Add: Present, listed now: true
 include = ["notes/**"]

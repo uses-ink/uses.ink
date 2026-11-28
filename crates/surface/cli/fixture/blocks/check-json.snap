@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stdout
 {"schema":"uses.check/v1","pages":0,"decisions":36,"errors":1,"warnings":0}

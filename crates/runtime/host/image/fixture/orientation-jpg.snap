@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 varied 32x64
 copy image/avif 32x64 305 bytes 548b561923e5cd962d46826e8d6c55751a78af5269a3d0b9b54b3e6a9b89711e

@@ -1,6 +1,6 @@
 ---
-source: fixture/src/lib.rs
-input_file: plugin/format/obsidian/fixture/tags-only.md
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/runtime/plugin/format/obsidian/fixture/tags-only.md
 ---
 {
   "document": {

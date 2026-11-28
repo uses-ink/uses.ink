@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/parse/identity-invalid.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/identity-invalid.toml
 ---
 pin page.title on posts/c.md: Title("kept") at 166..180 `title = "kept"`
 error config.value.invalid: ConfigValueInvalid { key: "site.title", expected: "a string" } at 15..20 `false`

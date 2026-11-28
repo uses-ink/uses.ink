@@ -1,6 +1,6 @@
 ---
-source: fixture/src/lib.rs
-input_file: plugin/format/markdown/fixture/publishing/invalid.md
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/runtime/plugin/format/markdown/fixture/publishing/invalid.md
 ---
 refused: the frontmatter cannot be read (Malformed(Malformed(Yaml { source: error: line 1 column 8: unclosed bracket '['
  --> <input>:1:8

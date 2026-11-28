@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stdout
 selection: explicit, a vault or private source: a page is private until it is selected

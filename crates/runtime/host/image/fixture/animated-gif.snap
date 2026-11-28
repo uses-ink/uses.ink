@@ -1,4 +1,4 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 kept 16x16 Animated

@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/pin/inline.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/pin/inline.toml
 ---
 page = { "about.md" = { title = "About" , publish = false, summary = false, date = false } , "posts/2024-03-01-hello.md" = { kind = "post", title = 'Hello, "world"', summary = "Books, and where they go.", date = 2024-03-01, updated = 2024-03-02T09:30:00.25Z, slug = "hello", tags = ["Rust", "notes on shelves"] } }
 

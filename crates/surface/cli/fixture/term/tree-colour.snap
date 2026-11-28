@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 \e[1mthe source\e[0m
 \e[2m├─\e[0m \e[2mversion\e[0m  the files on disk

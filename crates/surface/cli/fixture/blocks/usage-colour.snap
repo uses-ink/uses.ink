@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stderr
 \e[1m\e[31merror[cli.usage]\e[0m: \e[1munexpected argument \e[0m\e[1m`\e[0m\e[1m\e[36m--wy\e[0m\e[1m`\e[0m\e[1m found\e[0m

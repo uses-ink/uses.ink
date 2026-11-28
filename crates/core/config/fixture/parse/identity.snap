@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/parse/identity.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/identity.toml
 ---
 pin site.title on the site: SiteTitle("Ann's notes") at 51..72 `title = "Ann's notes"`
 pin site.description on the site: Description(None) at 73..92 `description = false`

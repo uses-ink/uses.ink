@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
         \e[32mRead\e[0m  214 files from git 9f3c2a1b4d7e
   \e[32mUnderstood\e[0m  61 pages, 312 decisions

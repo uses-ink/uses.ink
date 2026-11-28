@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
      Changes  1 newly public, 0 no longer public, 0 moved, 12 decisions changed, against deploy <id>
 

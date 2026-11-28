@@ -1,6 +1,6 @@
 ---
-source: config/tests/fixture.rs
-input_file: config/fixture/parse/dotted.toml
+source: crates/standalone/fixture/src/lib.rs
+input_file: crates/core/config/fixture/parse/dotted.toml
 ---
 pin site.layout on the site: Layout(Docs) at 169..184 `layout = "docs"`
 pin page.title on a.md: Title("A") at 68..79 `title = "A"`

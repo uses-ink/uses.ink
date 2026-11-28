@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 error[link.target.ambiguous]: `[[Note]]` could be any of a/Note.md and b/Note.md
  --> usage.md:1:1

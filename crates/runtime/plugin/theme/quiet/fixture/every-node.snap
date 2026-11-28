@@ -1,6 +1,5 @@
 ---
-source: plugin/theme/quiet/tests/render.rs
-assertion_line: 178
+source: crates/runtime/plugin/theme/quiet/tests/render.rs
 ---
 <!doctype html>
 <html lang="en">

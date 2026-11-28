@@ -1,5 +1,5 @@
 ---
-source: fixture/src/lib.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 # stderr
 \e[1m\e[31merror[explain.path.unknown]\e[0m: \e[1mnosuch.md is not a file of the folder\e[0m

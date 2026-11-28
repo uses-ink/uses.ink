@@ -1,5 +1,5 @@
 ---
-source: config/tests/fixture.rs
+source: crates/standalone/fixture/src/lib.rs
 ---
 [site]
 root = ""
