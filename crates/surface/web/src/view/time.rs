@@ -145,7 +145,8 @@ mod test {
         assert_eq!(said("2026-11-27T12:00:00Z", now), "yesterday");
         assert_eq!(said("2026-11-26T12:00:01Z", now), "yesterday");
         assert_eq!(said("2026-11-26T12:00:00Z", now), "2 days ago");
-        assert_eq!(said("2026-11-15T12:00:01Z", now), "13 days ago");
+        assert_eq!(said("2026-11-16T12:00:01Z", now), "11 days ago");
+        assert_eq!(said("2026-11-14T12:00:01Z", now), "13 days ago");
     }
 
     #[test]
