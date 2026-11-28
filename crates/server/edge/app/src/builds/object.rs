@@ -138,7 +138,12 @@ impl BuildObject {
     /// `GET /log?build=&from=`: a page of the live log.
     async fn log(&self, asked: &Asked, stack: &Stack) -> Result<Response> {
         let build = asked.build()?;
-        let from = asked.get("from").and_then(|text| text.parse::<u64>().ok());
+        // a cursor that is not a number is refused, not read as the start of the log
+        let from = match asked.get("from").map(|text| text.parse::<u64>()) {
+            None => None,
+            Some(Ok(cursor)) => Some(cursor),
+            Some(Err(error)) => return Response::error(format!("the cursor `from` is not a number: {error}"), 400),
+        };
         let building = self.building(stack).await?;
         match building.read(build, from) {
             Log::Lines { body, next, ended } => {
