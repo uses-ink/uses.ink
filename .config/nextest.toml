@@ -84,12 +84,16 @@ fail-fast = false
 # The self-host loop comes first, then what compiles components on a cold cache (a second or
 # more each, tens on a busy host) and what waits on a TLS server that is made to stall: the first override that matches a test wins.
 [[profile.ci.overrides]]
-filter = "binary_id(uses-ink-cli::selfhost) | binary_id(uses-ink-cli::push) | binary_id(uses-ink-cli::keys) | binary_id(uses-ink-cli::signin) | binary_id(uses-ink-cli::dashboard) | binary_id(uses-ink-cli::passkey) | binary_id(uses-ink-cli::vault) | binary_id(uses-ink-cli::abuse) | binary_id(uses-ink-cli::domains) | binary_id(uses-ink-cli::repos) | binary_id(uses-ink-cli::previews) | binary_id(uses-ink-cli::orgs) | binary_id(uses-ink-cli::bundle) | binary_id(uses-ink-cli::git) | binary_id(uses-ink-host-wasmtime::component) | binary_id(uses-ink-host-native::https) | binary_id(uses-ink-watch-git::https) | binary_id(uses-ink-host-native::git) | binary_id(uses-ink-host-native::fetch)"
+filter = "binary_id(uses-ink-cli::selfhost) | binary_id(uses-ink-cli::push) | binary_id(uses-ink-cli::keys) | binary_id(uses-ink-cli::signin) | binary_id(uses-ink-cli::dashboard) | binary_id(uses-ink-cli::passkey) | binary_id(uses-ink-cli::vault) | binary_id(uses-ink-cli::abuse) | binary_id(uses-ink-cli::domains) | binary_id(uses-ink-cli::repos) | binary_id(uses-ink-cli::previews) | binary_id(uses-ink-cli::orgs) | binary_id(uses-ink-cli::bundle) | binary_id(uses-ink-cli::git) | binary_id(uses-ink-host-wasmtime::component) | binary_id(uses-ink-host-native::https) | binary_id(uses-ink-watch-git::https) | binary_id(uses-ink-host-native::git) | binary_id(uses-ink-host-native::fetch) | binary_id(uses-ink-edge-worker::serve)"
 slow-timeout = { period = "60s", terminate-after = 2 }
 
+# Every other test: a ceiling, not a budget. The farm's hosts and CI runners are VMs on shared
+# disks, and a test that writes files (a git repository object by object, 130 blobs each synced to
+# disk) stalls for seconds there while the host's load is low. 5 s failed good code 76 times in
+# 15 hours (docs/farm-failures.md); 20 s still ends a hang.
 [[profile.ci.overrides]]
 filter = "all()"
-slow-timeout = { period = "5s", terminate-after = 1 }
+slow-timeout = { period = "20s", terminate-after = 1 }
 
 # The self-host loop runs the real `ink serve` and builds a git site through the source component
 # (a Cranelift compile on a cold cache), then a second build and a rollback: it waits on the
