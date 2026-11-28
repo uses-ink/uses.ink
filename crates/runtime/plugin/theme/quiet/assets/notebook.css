@@ -13,6 +13,18 @@
 
 /* the paper is white in every setting: the look has no dark scheme, and the highlighter's colours
    would not read on a dark one */
+/* the ragged patches of paint a bucket fill leaves (`cargo xtask brand`, decision 0290): laid as a nine-slice on a box's
+   ::before, moved 5 px right and 4 px down so the fill misses the lines drawn on the box */
+:root { --bucket-1: url(/marks/patch-bucket-1.svg); --bucket-2: url(/marks/patch-bucket-2.svg); --sky-1: url(/marks/patch-sky-1.svg); --sky-2: url(/marks/patch-sky-2.svg); --mint-1: url(/marks/patch-mint-1.svg); --mint-2: url(/marks/patch-mint-2.svg); --pink-1: url(/marks/patch-pink-1.svg); --pink-2: url(/marks/patch-pink-2.svg); }
+.hand-go::before, .hand-panel blockquote::before, .hand-panel li > pre::before, .quiet-callout::before, .quiet-pager a:hover::before, .quiet-pager a:focus-visible::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; translate: 5px 4px; pointer-events: none;
+  border: 1px solid transparent; border-image: var(--patch, var(--bucket-1)) 16 fill / 16px / 8px stretch;
+}
+/* a box that is filled wears its frame on ::after, above its fill, since a fill behind the box's own border would cover the lines */
+.hand-go::after, .hand-panel blockquote::after, .hand-panel li > pre::after, .quiet-callout::after, .quiet-pager a::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch;
+}
 :root { color-scheme: light; --measure: 41rem; --code-keyword: var(--accent); --code-function: var(--ink); --code-string: var(--ink); --code-comment: var(--muted); --code-constant: var(--ink); --code-variable: var(--ink); --code-tag: var(--ink); --code-inserted: var(--ink); --code-deleted: var(--accent); }
 
 html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; }
@@ -33,7 +45,8 @@ h1, h2, h3, h4, h5, h6, .quiet-site, .quiet-head nav, .quiet-foot, .quiet-label,
 .quiet-site { margin-left: -10px; padding: 2px 10px 4px; color: inherit; font-size: 2.375rem; line-height: 1; text-decoration: none; background: url(/marks/highlight.svg) 0 60% / 100% 90% no-repeat; }
 .quiet-head nav ul { gap: 0 22px; font-size: 1.4375rem; }
 .quiet-head nav a { padding-block: 6px; color: inherit; text-decoration: none; }
-.quiet-head nav a:hover { background: url(/marks/underline-ink.svg) 0 92% / 100% 8px no-repeat; }
+.quiet-head nav a { background: url(/marks/underline-ink.svg) 0 92% / 0 8px no-repeat; }
+.quiet-head nav a:hover, .quiet-head nav a:focus-visible { background-size: 100% 8px; }
 
 /* the post */
 main { margin-top: 56px; position: relative; }
@@ -66,7 +79,7 @@ article ol { padding-left: 1.6em; }
 article ol > li { list-style: decimal; }
 
 /* a sketch or a photo: framed, taped down at both ends */
-article > p > img, article .quiet-picture { box-sizing: border-box; max-width: 100%; padding: 22px; border: 14px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; }
+article > p > img, article .quiet-picture { box-sizing: border-box; max-width: 100%; padding: 33px; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; }
 article > p:has(> img:only-child), article > p:has(> .quiet-picture:only-child) { position: relative; margin-block: 2em; }
 article > p:has(> img:only-child)::before, article > p:has(> img:only-child)::after { content: ""; position: absolute; width: 96px; height: 28px; background: url(/marks/tape.svg) 0 0 / 100% 100% no-repeat; }
 article > p:has(> img:only-child)::before { top: -26px; left: 18%; rotate: -6deg; }
@@ -77,14 +90,14 @@ blockquote { position: relative; margin: 0; padding: 6px 0 6px 64px; border: 0; 
 blockquote::before { content: "\201C"; position: absolute; left: 0; top: -14px; color: var(--accent); font: normal 700 92px/1 var(--face-hand); }
 
 /* code: the handwritten mono, in a drawn frame */
-pre { margin-block: 1.6em; padding: 16px 20px; border: 12px solid transparent; border-radius: 0; border-image: url(/marks/frame.svg) 18 stretch; background: none; overflow-x: auto; }
+pre { margin-block: 1.6em; padding: 25px 29px; border-radius: 0; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; background: none; overflow-x: auto; }
 code { font-size: 1.0625rem; line-height: 1.55; }
 :not(pre) > code { padding: 0 .2em; font-size: .85em; background: linear-gradient(transparent 55%, rgba(255, 255, 0, .5) 55%); }
 mark { padding: 0 .15rem; background: var(--bucket); color: var(--ink); }
 kbd { border: 2px solid var(--ink); border-radius: 4px; }
 
 /* a callout is a note in the author's hand, framed like a sketch */
-.quiet-callout { margin-block: 1.6em; padding: 12px 16px; border: 12px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; background: none; }
+.quiet-callout { margin-block: 1.6em; padding: 24px 28px; position: relative; isolation: isolate; border: 0; background: none; }
 .quiet-label { color: var(--ink); }
 
 /* a table: rows ruled in pencil; a wide one scrolls inside the page, which never does */
@@ -113,16 +126,18 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .quiet-side li, .quiet-outline li { list-style: none; }
 .quiet-side details > ul { margin-left: .4rem; padding-left: .6rem; border-left: 0; }
 .quiet-side a { border-radius: 0; color: var(--ink); }
-.quiet-side a:hover { text-decoration: none; background: url(/marks/underline-ink.svg) 0 96% / 100% 8px no-repeat; }
+.quiet-side a { background: url(/marks/underline-ink.svg) 0 96% / 0 8px no-repeat; }
+.quiet-side a:hover, .quiet-side a:focus-visible { text-decoration: none; background-size: 100% 8px; }
 .quiet-side .quiet-current { background: url(/marks/underline-ink.svg) 0 96% / 100% 8px no-repeat; font-weight: 700; }
 .quiet-side summary { list-style: none; cursor: pointer; }
 .quiet-side summary::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 4px; vertical-align: -3px; background: url(/marks/bullet.svg) center / contain no-repeat; }
 .quiet-outline a { color: var(--ink); text-decoration: none; }
-.quiet-outline a:hover { background: url(/marks/underline-pen.svg) 0 100% / 100% 6px no-repeat; }
+.quiet-outline a { background: url(/marks/underline-pen.svg) 0 100% / 0 6px no-repeat; }
+.quiet-outline a:hover, .quiet-outline a:focus-visible { background-size: 100% 6px; }
 .quiet-rubric { color: var(--accent); font-size: 1.125rem; }
 .quiet-pager { margin-top: 3rem; padding-top: 28px; border-top: 0; background: url(/marks/rule.svg) 0 0 / 100% 10px no-repeat; }
-.quiet-pager a { padding: 6px 10px; border: 12px solid transparent; border-radius: 0; border-image: url(/marks/frame.svg) 18 stretch; background: none; text-decoration: none; font-family: var(--face-hand); font-weight: 700; font-size: 1.3125rem; letter-spacing: -.03em; }
-.quiet-pager a:hover { background: linear-gradient(rgba(255, 255, 0, .5), rgba(255, 255, 0, .5)) 0 0 / 100% 100% no-repeat padding-box; }
+.quiet-pager a { position: relative; isolation: isolate; padding: 18px 22px; border: 0; border-radius: 0; background: none; color: var(--ink); text-decoration: none; font-family: var(--face-hand); font-weight: 700; font-size: 1.3125rem; letter-spacing: -.03em; }
+.quiet-pager a:hover .quiet-hint, .quiet-pager a:focus-visible .quiet-hint { color: var(--ink); }
 .quiet-hint { color: var(--accent); font-size: 1rem; }
 .quiet-side, .quiet-outline { top: 1.5rem; }
 .quiet-wide main { margin-top: 36px; }
@@ -138,7 +153,14 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 @media (max-width: 64rem) {
   .quiet-side { max-height: 15rem; overflow-y: auto; overscroll-behavior: contain; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* motion is stepped and deliberate, and only where the reader allows it: a link's highlighter and a menu's underline grow in four
+   steps, and the mock's marks on the landing are drawn in. Reduced motion has none of it, and every mark is at its end. */
+@media (prefers-reduced-motion: no-preference) {
+  article a:not(.quiet-anchor):not(.quiet-back), .quiet-foot a, .quiet-head nav a, .quiet-side a, .quiet-outline a { transition: background-size .24s steps(4, end); }
+  .hand-go::before { transition: translate .12s steps(2, end); }
+  .hand-go:active::before { translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* ------------------------------------------------------------------------------------------
    A page of panels (`layout = "panels"`, decision 0181): the landing. Gaegu for everything, the
@@ -148,7 +170,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .hand-show code, .hand-show pre, .hand-show input { letter-spacing: 0; word-spacing: 0; }
 .hand-show .quiet-page:not(.quiet-wide) { max-width: 82rem; }
 .hand-show .quiet-head { margin: 0; padding: 22px 0 18px; align-items: center; background: none; }
-.hand-show .quiet-site { display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 0; background: none; font: 400 2.75rem/1 var(--face-hand); letter-spacing: -.01em; }
+.hand-show .quiet-site { display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 0; background: none; font: 700 2.75rem/1 var(--face-hand); letter-spacing: -.01em; }
 .hand-logo { width: 46px; height: 46px; margin-right: 4px; translate: 0 -4px; }
 .hand-show .quiet-head nav ul { gap: 30px; font-size: 1.4375rem; font-weight: 400; }
 .hand-show .quiet-head nav a { padding-block: 10px; }
@@ -165,7 +187,7 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .hand-panel h2 + p { display: flow-root; margin-top: 16px; max-width: 44ch; font-size: 1.4375rem; line-height: 1.35; }
 
 /* the hero: one drawn comic panel, the words on the left and the picture on the right */
-.hand-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-content: center; align-items: center; min-height: min(620px, calc(100svh - 110px)); padding: 56px 64px 48px; border: 14px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; }
+.hand-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-content: center; align-items: center; min-height: min(620px, calc(100svh - 110px)); padding: 53px 61px 45px; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; }
 .hand-hero > * { grid-column: 1; }
 .hand-hero h1 { max-width: 9ch; font: 700 clamp(3.5rem, 7.4vw, 6.75rem) / .92 var(--face-hand); letter-spacing: -.005em; word-spacing: -.18em; text-wrap: balance; }
 .hand-hero h1 + p { margin-top: 22px; max-width: 30ch; font-size: 1.5rem; line-height: 1.35; }
@@ -174,13 +196,13 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 
 /* the address field and the yellow button: the one thing to click */
 .hand-ask { display: grid; grid-template-columns: 1fr auto; gap: 16px; max-width: 600px; margin-top: 34px; }
-.hand-field { display: block; height: 62px; border: 12px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; }
-.hand-field input { display: block; width: 100%; height: 100%; padding: 0 6px; border: 0; background: transparent; color: var(--ink); font: 400 1.25rem/1 var(--face-hand); }
+.hand-field { display: block; height: 62px; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; }
+.hand-field input { display: block; width: 100%; height: 100%; padding: 0 15px; border: 0; background: transparent; color: var(--ink); font: 400 1.25rem/1 var(--face-hand); }
 .hand-field input:focus { outline: none; }
 .hand-field:has(input:focus-visible) { outline: 3px dashed var(--accent); outline-offset: 7px; border-radius: 6px; }
 .hand-field input::placeholder { color: var(--muted); opacity: 1; }
-.hand-go { position: relative; isolation: isolate; height: 62px; padding: 0 30px; border: 12px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; background: none; color: var(--ink); font: 700 1.4375rem/1 var(--face-hand); letter-spacing: -.045em; cursor: pointer; transition: transform .14s cubic-bezier(.16, 1, .3, 1); }
-.hand-go::before { content: ""; position: absolute; inset: -12px; z-index: -1; translate: 5px 4px; background: url(/marks/highlight.svg) 0 0 / 100% 100% no-repeat; }
+.hand-go { position: relative; isolation: isolate; height: 62px; padding: 0 30px; border: 0; background: none; color: var(--ink); font: 700 1.4375rem/1 var(--face-hand); letter-spacing: -.045em; cursor: pointer; transition: transform .14s cubic-bezier(.16, 1, .3, 1); }
+.hand-go { --patch: var(--bucket-1); }
 .hand-go:hover { transform: translate(-1px, -2px) rotate(-1.2deg); }
 .hand-go:active { transform: translate(1px, 2px); }
 
@@ -232,22 +254,22 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
 .hand-panel .quiet-callout > p:nth-child(3) { color: var(--muted); font-size: 1rem; margin-top: 8px; }
 
 /* a guess you can pin: a sticky note with the one thing to write */
-.hand-panel blockquote { width: max-content; max-width: 100%; margin: 56px 0 0 auto; padding: 20px 26px 18px; border: 12px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; rotate: -1.6deg; isolation: isolate; font: 700 1.375rem/1.15 var(--face-hand); font-style: normal; letter-spacing: -.045em; }
-.hand-panel blockquote::before { content: ""; position: absolute; inset: -12px; left: -12px; top: -12px; z-index: -1; translate: 5px 4px; background: url(/marks/highlight.svg) 0 0 / 100% 100% no-repeat; font: inherit; }
+.hand-panel blockquote { width: max-content; max-width: 100%; margin: 56px 0 0 auto; padding: 20px 26px 18px; border: 0; rotate: -1.6deg; isolation: isolate; font: 700 1.375rem/1.15 var(--face-hand); font-style: normal; letter-spacing: -.045em; }
+.hand-panel blockquote { --patch: var(--bucket-2); }
 .hand-panel blockquote pre { margin: 10px 0 0; padding: 0; border: 0; border-image: none; background: none; }
 .hand-panel blockquote code { font-size: 1rem; line-height: 1.5; }
 
 /* the keeps: cards drawn round a picture and a few words */
 .hand-panel ul:has(> li > p) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; gap: 48px; margin-top: 48px; }
-.hand-panel ul:has(> li > p) > li { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: 28px; align-items: center; padding: 24px 28px; border: 12px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; text-align: left; }
+.hand-panel ul:has(> li > p) > li { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: 28px; align-items: center; padding: 33px 37px; border: 3px solid transparent; border-image: url(/marks/frame.svg) 18 / 18px / 10px stretch; text-align: left; }
 .hand-panel li > p { margin: 0; }
 .hand-panel li > p + p { margin-top: 10px; }
 .hand-panel li > p:first-child { grid-row: 1 / span 4; }
 .hand-panel li > p:not(:first-child) { grid-column: 2; }
 .hand-panel li > p > img { width: 150px; height: auto; }
 .hand-panel li p > strong:only-child { font: 700 2.375rem/1 var(--face-hand); letter-spacing: -.05em; word-spacing: -.14em; }
-.hand-panel li > pre { grid-column: 2; position: relative; isolation: isolate; display: inline-block; justify-self: start; margin: 18px 0 0; padding: 12px 18px; border: 12px solid transparent; border-image: url(/marks/frame.svg) 18 stretch; }
-.hand-panel li > pre::before { content: ""; position: absolute; inset: -12px; z-index: -1; translate: 5px 4px; background: url(/marks/mint.svg) 0 0 / 100% 100% no-repeat; }
+.hand-panel li > pre { grid-column: 2; position: relative; isolation: isolate; display: inline-block; justify-self: start; margin: 18px 0 0; padding: 12px 18px; border: 0; border-image: none; }
+.hand-panel li > pre { --patch: var(--mint-1); }
 .hand-panel li > pre code { font-size: 1.25rem; line-height: 1; }
 
 /* the foot: one line and the links */
@@ -280,4 +302,24 @@ hr { height: 10px; margin: 2rem 0; border: 0; background: url(/marks/rule.svg) 0
   .hand-panel li > p > img { width: 120px; }
   .hand-panel li > pre { display: block; max-width: 100%; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; }
   .hand-end p + p { gap: 18px; }
+}
+
+/* the marks of the landing are drawn in once, as the page loads, in steps: a stroke wiped in from where the pen starts, a tick
+   after tick, an arrow after arrow (the scene draws itself, stroke by stroke, inside its own file). */
+.hand-panel .quiet-callout::before { content: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes wipe-right { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes wipe-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  .hand-hero .hand-say::before { animation: wipe-down .3s steps(4, end) 1.2s both; }
+  .hand-panel li > em:first-child::after { animation: wipe-down .3s steps(4, end) both; }
+  .hand-panel li:nth-child(1) > em:first-child::after { animation-delay: .18s; }
+  .hand-panel li:nth-child(2) > em:first-child::after { animation-delay: .3s; }
+  .hand-panel li:nth-child(3) > em:first-child::after { animation-delay: .42s; }
+  .hand-panel li:nth-child(4) > em:first-child::after { animation-delay: .54s; }
+  .hand-panel li:nth-child(5) > em:first-child::after { animation-delay: .66s; }
+  .hand-panel .quiet-task::before { animation: wipe-right .32s steps(5, end) both; }
+  .hand-panel .quiet-task:nth-child(1)::before { animation-delay: .26s; }
+  .hand-panel .quiet-task:nth-child(2)::before { animation-delay: .52s; }
+  .hand-panel .quiet-task:nth-child(3)::before { animation-delay: .78s; }
+  .hand-panel .quiet-task:nth-child(4)::before { animation-delay: 1.04s; }
 }

@@ -87,7 +87,46 @@ impl Notebook {
         Part { route: "/marks/bullet.svg", media: MediaType::Svg, bytes: include_bytes!("../assets/marks/bullet.svg") },
         Part { route: "/marks/circle.svg", media: MediaType::Svg, bytes: include_bytes!("../assets/marks/circle.svg") },
         Part { route: "/marks/frame.svg", media: MediaType::Svg, bytes: include_bytes!("../assets/marks/frame.svg") },
-        Part { route: "/marks/mint.svg", media: MediaType::Svg, bytes: include_bytes!("../assets/marks/mint.svg") },
+        Part {
+            route: "/marks/patch-bucket-1.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-bucket-1.svg"),
+        },
+        Part {
+            route: "/marks/patch-bucket-2.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-bucket-2.svg"),
+        },
+        Part {
+            route: "/marks/patch-sky-1.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-sky-1.svg"),
+        },
+        Part {
+            route: "/marks/patch-sky-2.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-sky-2.svg"),
+        },
+        Part {
+            route: "/marks/patch-mint-1.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-mint-1.svg"),
+        },
+        Part {
+            route: "/marks/patch-mint-2.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-mint-2.svg"),
+        },
+        Part {
+            route: "/marks/patch-pink-1.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-pink-1.svg"),
+        },
+        Part {
+            route: "/marks/patch-pink-2.svg",
+            media: MediaType::Svg,
+            bytes: include_bytes!("../assets/marks/patch-pink-2.svg"),
+        },
         Part { route: "/marks/tape.svg", media: MediaType::Svg, bytes: include_bytes!("../assets/marks/tape.svg") },
         Part {
             route: "/marks/arrow-down.svg",
