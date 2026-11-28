@@ -74,7 +74,7 @@ impl Hosted<'_> {
             .args(["test", "-p", "uses-ink-cli", "--test", "hosted", "--", "--ignored", "--nocapture"])
             .env("HOSTED_APP", krate.path())
             .env("HOSTED_STATE", &state)
-            .env("HOSTED_PORT", Case::App.port().to_string())
+            .env("HOSTED_PORT", Case::App.port()?.to_string())
             .env("HOSTED_REPORT", &log);
         Shell::run(driver)?;
         let text = String::from_utf8_lossy(&Shell::read(&log)?).into_owned();

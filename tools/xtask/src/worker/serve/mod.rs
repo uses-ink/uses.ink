@@ -80,7 +80,7 @@ impl Served<'_> {
             ),
         });
         report.line(Line::Worker { case: self.case, text: format!("wrangler deploy --dry-run: {}", krate.upload()?) });
-        let mut session = Session::start(&krate, self.case.port())?;
+        let mut session = Session::start(&krate, self.case.port()?)?;
         let mut exchange = Exchange { case: self.case, session: &mut session, report };
         let outcome = match self.case {
             Case::Api => Self::api(&mut exchange),

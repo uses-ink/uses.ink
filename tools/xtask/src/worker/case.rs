@@ -116,14 +116,16 @@ impl Case {
         }
     }
 
-    /// The port its `wrangler dev` listens on: one each, so two runs on one host do not collide.
-    pub(super) const fn port(self) -> u16 {
+    /// The port its `wrangler dev` listens on: a free one asked of the kernel at the start of the run,
+    /// so two runs on one host, or two agents on one farm host, never collide. The cases that start
+    /// nothing get 0.
+    pub(super) fn port(self) -> Result<u16, Fault> {
         match self {
-            Self::Probe | Self::Lock | Self::Migrate | Self::Migrations => 0,
-            Self::App => 8734,
-            Self::Api => 8731,
-            Self::Store => 8732,
-            Self::Db
+            Self::Probe | Self::Lock | Self::Migrate | Self::Migrations => Ok(0),
+            Self::App
+            | Self::Api
+            | Self::Store
+            | Self::Db
             | Self::Blob
             | Self::Queue
             | Self::Secret
@@ -131,7 +133,10 @@ impl Case {
             | Self::Nonce
             | Self::Watch
             | Self::Edge
-            | Self::Rig => 8733,
+            | Self::Rig => std::net::TcpListener::bind(("127.0.0.1", 0))
+                .and_then(|listener| listener.local_addr())
+                .map(|address| address.port())
+                .map_err(Fault::Connect),
         }
     }
 

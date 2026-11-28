@@ -41,6 +41,9 @@ impl Session {
             .arg(port.to_string())
             .arg("--inspector-port")
             .arg((port + 1000).to_string())
+            // the Worker that fetches itself is told the port it was given
+            .arg("--var")
+            .arg(format!("SELF:http://localhost:{port}"))
             .arg("--persist-to")
             .arg(&state)
             .stdin(Stdio::null())
